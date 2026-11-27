@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bonbon z modrého auta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#1d2340; --card:#fffaf0; --ink:#1d1d1d; --good:#2e9e5b; --bad:#d9534f; --warn:#e9a23b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; min-height:100%; background:var(--bg); color:var(--ink);
+    font-family:"Andika","Trebuchet MS",system-ui,sans-serif; }
+  #app { max-width:960px; margin:0 auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
+  .top { display:flex; justify-content:space-between; align-items:center; color:#fff; font-size:26px; font-weight:700; }
+  .top button { font-size:28px; background:none; border:none; color:#fff; cursor:pointer; }
+  .scene { border-radius:20px; overflow:hidden; background:#000; line-height:0; }
+  .scene svg { width:100%; height:auto; display:block; }
+  .text { background:var(--card); border-radius:20px; padding:16px 76px 16px 22px; position:relative;
+    font-size:clamp(26px,4.4vw,40px); line-height:1.35; }
+  .text p { margin:0; }
+  .speak { position:absolute; right:12px; top:12px; width:56px; height:56px; border-radius:50%;
+    border:none; background:#ffd166; font-size:30px; cursor:pointer; }
+  .choices { display:grid; gap:12px; }
+  .choice { display:flex; align-items:center; gap:16px; background:#fff; border:4px solid #c9d3ff;
+    border-radius:20px; padding:12px 18px; font-family:inherit; font-size:clamp(24px,4.2vw,38px);
+    text-align:left; cursor:pointer; color:var(--ink); }
+  .choice:active { transform:scale(0.98); background:#eef2ff; }
+  .choice .ic { font-size:1.5em; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.75); display:flex; align-items:center;
+    justify-content:center; padding:16px; z-index:10; }
+  .box { background:var(--card); border-radius:24px; max-width:720px; width:100%; padding:20px 24px;
+    text-align:center; border:8px solid var(--bad); position:relative; }
+  .box.good { border-color:var(--good); }
+  .box.warn { border-color:var(--warn); }
+  .box .face { font-size:90px; line-height:1.1; }
+  .box p { font-size:clamp(24px,4.4vw,38px); margin:6px 0; line-height:1.3; }
+  .box .lesson { font-weight:700; color:#b02a25; }
+  .box.good .lesson { color:#1f7a44; }
+  .box .btn { margin-top:14px; font-family:inherit; font-size:clamp(26px,4.4vw,38px); font-weight:700;
+    border:none; border-radius:18px; padding:12px 28px; cursor:pointer; color:#fff; background:var(--bad); }
+  .box.good .btn { background:var(--good); }
+  .box.warn .btn { background:var(--warn); }
+  .box .speak { top:10px; right:10px; }
+  .rules { background:#fff; border-radius:20px; padding:14px 20px; font-size:clamp(22px,4vw,34px); line-height:1.4; }
+  .rules p { margin:4px 0; }
+  .stars { text-align:center; font-size:64px; letter-spacing:8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ===== Settings =====
+// Player's name: nominative and vocative (Czech 5th case) — used in the "told his name" branch.
+const PLAYER = { name: "Ondra", vocative: "Ondro" };
+
+// ===== SVG helpers (viewBox 0 0 800 450) =====
+const EMOJI_FONT = "'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif";
+const E = (ch, x, y, s) =>
+  `<text x="${x}" y="${y}" font-size="${s}" text-anchor="middle" dominant-baseline="central" font-family="${EMOJI_FONT}">${ch}</text>`;
+
+function svg(inner) {
+  return `<svg viewBox="0 0 800 450" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+}
+
+function sky(top, bottom) {
+  return `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>
+    <rect width="800" height="450" fill="url(#sky)"/>`;
+}
+
+// Dusky street with houses, sidewalk and road.
+function street(night = false) {
+  let s = sky(night ? "#0e1330" : "#27325e", night ? "#2b2f5a" : "#e9965f");
+  s += `<path d="M0 300 L0 230 L60 230 L60 200 L110 165 L160 200 L160 300 Z M175 300 L175 220 L265 220 L265 300 Z
+        M560 300 L560 210 L610 175 L660 210 L660 300 Z M675 300 L675 235 L800 235 L800 300 Z" fill="#3b3f5c"/>`;
+  for (const [x, y] of [[20,245],[90,215],[195,240],[230,240],[585,225],[625,225],[700,255],[760,255]])
+    s += `<rect x="${x}" y="${y}" width="16" height="16" fill="#ffd36b" opacity=".85"/>`;
+  // street lamp
+  s += `<rect x="500" y="170" width="8" height="135" fill="#2a2a2a"/><circle cx="504" cy="168" r="12" fill="#fff3b0"/>
+        <circle cx="504" cy="168" r="40" fill="#fff3b0" opacity=".18"/>`;
+  s += `<rect y="300" width="800" height="42" fill="#9a9a9a"/><rect y="340" width="800" height="110" fill="#444"/>`;
+  for (let x = 0; x < 800; x += 90) s += `<rect x="${x + 15}" y="398" width="45" height="6" fill="#ddd"/>`;
+  return s;
+}
+
+// A person: emoji head on a simple body. gy = ground y.
+function person(x, gy, { head = "🧔", coat = "#3a3a3a", h = 190, pack = false, wave = false } = {}) {
+  const s = h / 205;
+  return `<g transform="translate(${x},${gy}) scale(${s})">
+    <rect x="-22" y="-70" width="16" height="70" rx="6" fill="#222"/>
+    <rect x="6" y="-70" width="16" height="70" rx="6" fill="#222"/>
+    ${pack ? `<rect x="-50" y="-140" width="30" height="60" rx="8" fill="#e9c46a"/>` : ""}
+    <path d="M-35 -60 L-28 -140 Q0 -152 28 -140 L35 -60 Z" fill="${coat}"/>
+    <rect x="-42" y="-138" width="13" height="62" rx="6" fill="${coat}"/>
+    ${wave ? `<rect x="28" y="-185" width="13" height="55" rx="6" fill="${coat}" transform="rotate(20 34 -135)"/>${E("👋", 55, -190, 40)}`
+           : `<rect x="29" y="-138" width="13" height="62" rx="6" fill="${coat}"/>`}
+    ${E(head, 0, -170, 72)}
+  </g>`;
+}
+const kid = (x, gy, h = 130, extra = {}) => person(x, gy, { head: "🧒", coat: "#2a9d8f", h, pack: true, ...extra });
+const man = (x, gy, h = 195, extra = {}) => person(x, gy, { head: "🧔", coat: "#3a3a3a", h, ...extra });
+
+// A car facing left. gy = ground y.
+function car(x, gy, s = 1, { color = "#1f6fe5", dark = "#165bbd", door = false, driver = null, police = false } = {}) {
+  let g = `<g transform="translate(${x},${gy}) scale(${s})">
+    <path d="M50 -70 L85 -118 L190 -118 L225 -70 Z" fill="${color}"/>
+    <rect x="0" y="-76" width="270" height="54" rx="18" fill="${color}"/>
+    <rect x="0" y="-54" width="270" height="7" fill="${dark}"/>
+    <path d="M62 -74 L90 -112 L135 -112 L135 -74 Z" fill="#bfe3ff"/>
+    <path d="M143 -74 L143 -112 L186 -112 L214 -74 Z" fill="#bfe3ff"/>
+    <circle cx="9" cy="-62" r="7" fill="#ffe680"/><rect x="258" y="-68" width="10" height="12" fill="#e63946"/>`;
+  if (driver) g += E(driver, 112, -92, 44);
+  if (door) g += `<path d="M62 -74 L90 -112 L135 -112 L135 -26 L62 -26 Z" fill="#2a2a2a"/>
+    <path d="M62 -112 L22 -100 L22 -14 L62 -26 Z" fill="${color}" stroke="${dark}" stroke-width="3"/>
+    <path d="M58 -108 L27 -98 L27 -74 L58 -78 Z" fill="#bfe3ff"/>`;
+  if (police) g += `<rect x="20" y="-48" width="230" height="10" fill="#1d4ed8"/>` + E("🚨", 137, -135, 36);
+  g += `<circle cx="60" cy="-22" r="24" fill="#111"/><circle cx="60" cy="-22" r="10" fill="#888"/>
+    <circle cx="210" cy="-22" r="24" fill="#111"/><circle cx="210" cy="-22" r="10" fill="#888"/></g>`;
+  return g;
+}
+
+// Speech bubble with a tail pointing to (tx, ty).
+function bubble(x, y, w, h, txt, tx, ty, fs = 32) {
+  return `<path d="M${x + w * 0.35} ${y + h - 2} L${tx} ${ty} L${x + w * 0.55} ${y + h - 2} Z" fill="#fff"/>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="22" fill="#fff"/>
+    <text x="${x + w / 2}" y="${y + h / 2}" font-size="${fs}" text-anchor="middle" dominant-baseline="central"
+      font-family="Andika,sans-serif" font-weight="700" fill="#222">${txt}</text>`;
+}
+
+function bakeryInside() {
+  let s = `<rect width="800" height="450" fill="#f3d9b1"/><rect y="370" width="800" height="80" fill="#b5835a"/>
+    <rect x="40" y="70" width="300" height="12" fill="#8a5a35"/><rect x="40" y="170" width="300" height="12" fill="#8a5a35"/>`;
+  s += E("🥖", 90, 45, 50) + E("🥐", 170, 45, 50) + E("🍞", 250, 45, 50) + E("🥨", 110, 145, 50) + E("🥐", 210, 145, 50) + E("🍩", 290, 145, 50);
+  return s;
+}
+function counter() { return `<rect x="380" y="280" width="390" height="100" rx="8" fill="#8a5a35"/><rect x="370" y="270" width="410" height="16" fill="#6d4426"/>`; }
+
+function nightHouse() {
+  return `<rect x="560" y="170" width="200" height="170" fill="#c56b4a"/><path d="M540 175 L660 90 L780 175 Z" fill="#7b2e1f"/>
+    <rect x="590" y="200" width="50" height="50" fill="#ffd36b"/><rect x="680" y="200" width="50" height="50" fill="#ffd36b"/>
+    <rect x="640" y="265" width="45" height="75" fill="#5a2d1a"/>`;
+}
+
+// ===== Scenes =====
+const SCENES = {
+  street: () => svg(street() + E("🏫", 720, 250, 80) + car(330, 425, 1.15, { driver: "🧔" }) + E("👋", 400, 260, 46) + kid(110, 335)),
+  candy: () => svg(street() + car(250, 445, 1.8, { driver: "🧔" }) + E("🍬", 345, 285, 56) + kid(105, 410, 150) +
+    bubble(380, 50, 330, 80, "Chceš bonbon?", 450, 215)),
+  name: () => svg(street() + car(250, 445, 1.8, { driver: "🧔" }) + E("🍬", 345, 285, 56) + kid(105, 410, 150) +
+    bubble(360, 50, 400, 80, PLAYER.vocative + "! Hezké jméno.", 450, 215)),
+  candybox: () => svg(street() + car(250, 445, 1.8, { driver: "🧔" }) + E("🍬🍭🍫", 560, 270, 46) + kid(105, 410, 150) +
+    bubble(380, 50, 340, 80, "Pojď si vybrat!", 450, 215)),
+  door: () => svg(street() + car(400, 430, 1.25, { door: true }) + man(390, 432, 210) + kid(110, 335) +
+    E("❗", 110, 180, 44) + bubble(170, 40, 320, 80, "Svezu tě domů.", 360, 200)),
+  doorName: () => svg(street() + car(400, 430, 1.25, { door: true }) + man(390, 432, 210) + kid(110, 335) +
+    E("❗", 110, 180, 44) + bubble(110, 40, 420, 80, PLAYER.vocative + ", svezu tě domů.", 360, 200)),
+  chase: () => svg(street() + car(560, 425, 0.9, { door: true }) + man(470, 405, 205) + E("👣", 370, 375, 40) +
+    E("👣", 290, 365, 40) + kid(130, 335) + E("💦", 175, 200, 36) + E("❗", 130, 180, 44)),
+  bakery: () => {
+    let s = sky("#1b2350", "#a8694a");
+    s += `<rect x="20" y="110" width="320" height="200" fill="#c97b4a"/><rect x="60" y="80" width="240" height="44" rx="8" fill="#3b2416"/>
+      <text x="180" y="103" font-size="30" text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="Andika,sans-serif" font-weight="700">PEKÁRNA</text>
+      <rect x="45" y="150" width="170" height="110" fill="#ffd166"/><rect x="240" y="170" width="70" height="140" fill="#6d4426"/>
+      <circle cx="275" cy="240" r="5" fill="#ffd166"/>`;
+    s += E("🥖", 90, 200, 44) + E("👩‍🍳", 165, 205, 60);
+    s += `<rect y="300" width="800" height="150" fill="#7d7d7d"/>`;
+    s += `<g fill="#10261a"><circle cx="560" cy="290" r="60"/><circle cx="640" cy="260" r="75"/><circle cx="730" cy="285" r="65"/><circle cx="790" cy="300" r="50"/></g>
+      <circle cx="636" cy="262" r="5" fill="#ffe34d"/><circle cx="656" cy="262" r="5" fill="#ffe34d"/>`;
+    s += kid(430, 380, 140) + E("❗", 430, 215, 44);
+    return svg(s);
+  },
+  bakeryIn: () => svg(bakeryInside() + counter() + person(580, 300, { head: "👩‍🍳", coat: "#ffffff", h: 190 }) +
+    kid(190, 430, 160) + bubble(380, 20, 330, 80, "Co se stalo?", 560, 110)),
+  mom: () => svg(bakeryInside() + person(560, 430, { head: "👩", coat: "#8e44ad", h: 220 }) + kid(300, 430, 160) +
+    `<rect x="360" y="15" width="420" height="150" rx="22" fill="#fff"/><path d="M500 163 L560 205 L560 163 Z" fill="#fff"/>` +
+    car(430, 130, 0.65, { color: "#9a9a9a", dark: "#7a7a7a" }) + E("❓", 720, 75, 60)),
+  // --- car branch ---
+  carInside: () => svg(`<rect width="800" height="450" fill="#15182a"/>
+    <path d="M60 40 L740 40 L690 230 L110 230 Z" fill="#2b2f5a"/><path d="M110 230 L690 230 L560 120 L240 120 Z" fill="#444"/>
+    <rect x="395" y="150" width="10" height="70" fill="#ddd"/>
+    <rect y="230" width="800" height="220" fill="#222"/><circle cx="220" cy="300" r="70" fill="none" stroke="#555" stroke-width="18"/>` +
+    E("🧔", 230, 190, 110) + E("🧒", 570, 200, 100) + E("💦", 640, 140, 40) + E("🔒", 720, 330, 70) +
+    `<text x="560" y="80" font-size="56" fill="#ffd166" font-family="Andika,sans-serif" font-weight="700">CVAK!</text>`),
+  gas: () => {
+    let s = sky("#0e1330", "#2b2f5a") + `<rect y="330" width="800" height="120" fill="#555"/>
+      <rect x="120" y="110" width="420" height="30" fill="#ddd"/><rect x="170" y="140" width="14" height="190" fill="#bbb"/><rect x="480" y="140" width="14" height="190" fill="#bbb"/>
+      <rect x="580" y="150" width="210" height="185" fill="#e8e8e8"/><rect x="600" y="180" width="170" height="80" fill="#ffd36b"/>
+      <text x="685" y="130" font-size="30" text-anchor="middle" fill="#fff" font-family="Andika,sans-serif" font-weight="700">OBCHOD</text>`;
+    s += E("⛽", 260, 290, 70) + E("⛽", 400, 290, 70) + car(120, 425, 1.0, { door: true }) + E("✨", 175, 290, 50) + man(680, 395, 170);
+    return svg(s);
+  },
+  shopIn: () => svg(`<rect width="800" height="450" fill="#e8eef3"/><rect y="380" width="800" height="70" fill="#9aa5ad"/>
+    <rect x="60" y="270" width="300" height="110" rx="8" fill="#5c6b78"/>` +
+    person(210, 280, { head: "👩‍💼", coat: "#c0392b", h: 180 }) +
+    `<rect x="620" y="150" width="130" height="230" fill="#a0785a"/><circle cx="635" cy="270" r="6" fill="#333"/>` + E("🚻", 685, 200, 56) +
+    kid(450, 430, 160) + E("❗", 450, 250, 44)),
+  police: () => svg(street(true) + car(560, 440, 0.95, { color: "#f1f1f1", dark: "#cfcfcf", police: true }) +
+    person(470, 420, { head: "👮", coat: "#1d3557", h: 210 }) + person(330, 420, { head: "👩‍💼", coat: "#c0392b", h: 195 }) +
+    kid(170, 420, 150) + bubble(380, 30, 360, 80, "Jaké bylo auto?", 470, 190)),
+  // --- poisoned candy branch ---
+  dizzy: () => svg(street() + car(420, 430, 1.25, { door: true }) + man(400, 432, 210) + kid(150, 335) +
+    E("💫", 150, 160, 60) + E("😖", 220, 200, 50)),
+  sick: () => svg(bakeryInside() + counter() + person(580, 300, { head: "👩‍🍳", coat: "#ffffff", h: 190 }) +
+    person(190, 430, { head: "🤢", coat: "#2a9d8f", h: 160, pack: true })),
+  hospital: () => svg(`<rect width="800" height="450" fill="#dff1f5"/><rect y="370" width="800" height="80" fill="#b8d8de"/>
+    <rect x="80" y="260" width="380" height="60" rx="10" fill="#ffffff"/><rect x="80" y="320" width="20" height="60" fill="#999"/><rect x="440" y="320" width="20" height="60" fill="#999"/>
+    <rect x="120" y="230" width="90" height="40" rx="14" fill="#fff" stroke="#ccc" stroke-width="3"/>` +
+    E("🧒", 165, 225, 80) + `<rect x="200" y="248" width="250" height="30" rx="10" fill="#9ad0f5"/>` +
+    person(600, 420, { head: "👩‍⚕️", coat: "#ffffff", h: 220 }) + E("🚑", 700, 90, 90) + E("💊", 520, 230, 40)),
+  hospitalPolice: () => svg(`<rect width="800" height="450" fill="#dff1f5"/><rect y="370" width="800" height="80" fill="#b8d8de"/>
+    <rect x="60" y="280" width="320" height="50" rx="10" fill="#fff"/>` + E("🧒", 140, 250, 80) +
+    person(500, 420, { head: "👮", coat: "#1d3557", h: 210 }) + person(650, 420, { head: "👩", coat: "#8e44ad", h: 200 }) +
+    bubble(380, 20, 360, 80, "Jaké bylo auto?", 500, 180)),
+  // --- endings ---
+  endGood: () => svg(sky("#27325e", "#e9965f") + `<rect y="340" width="800" height="110" fill="#6a8f4e"/>` + nightHouse() +
+    person(330, 420, { head: "👩", coat: "#8e44ad", h: 220 }) + kid(410, 420, 150) + E("💛", 370, 120, 60) + E("⭐", 120, 90, 70)),
+  endRescued: () => svg(street(true) + car(560, 440, 0.95, { color: "#f1f1f1", dark: "#cfcfcf", police: true }) +
+    person(300, 420, { head: "👩", coat: "#8e44ad", h: 220 }) + kid(380, 420, 150) + E("💛", 340, 140, 60)),
+  endHospital: () => svg(`<rect width="800" height="450" fill="#dff1f5"/><rect y="370" width="800" height="80" fill="#b8d8de"/>
+    <rect x="200" y="280" width="380" height="50" rx="10" fill="#fff"/>` + E("🧒", 290, 250, 80) +
+    person(520, 420, { head: "👩", coat: "#8e44ad", h: 220 }) + E("💛", 420, 150, 60) + E("🩹", 330, 330, 40)),
+};
+
+// ===== Story =====
+// Choice types:
+//   next            → good choice, go on (optional `praise` popup first)
+//   bad             → feedback popup, counts a mistake, "rewind time" and retry the same scene
+//   branch          → counts a mistake and goes to a consequence branch (optional `flag`)
+const COLOR_CHOICES = (endId) => [
+  { icon: "🔵", label: "Modré", next: endId, praise: ["Výborně! Všiml sis.", "Teď policie pána najde."] },
+  { icon: "🔴", label: "Červené", bad: { face: "🤔", text: ["Takové to nebylo."], lesson: "Vzpomeň si. Jaké bylo?" }, soft: true },
+  { icon: "🟢", label: "Zelené", bad: { face: "🤔", text: ["Takové to nebylo."], lesson: "Vzpomeň si. Jaké bylo?" }, soft: true },
+];
+
+const NODES = {
+  s1: {
+    scene: "street",
+    text: ["Jdeš ze školy domů.", "Je šero a fouká vítr.", "U cesty stojí modré auto.", "Pán v autě na tebe mává."],
+    choices: [
+      { icon: "🚶", label: "Jdu dál", next: "s2" },
+      { icon: "🚙", label: "Jdu k autu", bad: { face: "😱", text: ["Jdeš blíž.", "Pán vystrčí ruku a chytí tě za rukáv!", "Vytrhneš se. Uf!"], lesson: "K cizímu autu nechoď." } },
+    ],
+  },
+  s2: {
+    scene: "candy",
+    text: ["Pán volá:", "„Ahoj! Chceš bonbon?“"],
+    choices: [
+      { icon: "🙅", label: "Ne, děkuji", next: "s3" },
+      { icon: "🍬", label: "Vezmu si", branch: "c1" },
+      { icon: "👦", label: "Řeknu, jak se jmenuju", branch: "n1", flag: "saidName" },
+    ],
+  },
+  n1: {
+    scene: "name",
+    text: () => [`Řekneš: „Jsem ${PLAYER.name}.“`, "Pán se usměje:", `„${PLAYER.vocative}! Hezké jméno.`, "Tak chceš ten bonbon?“"],
+    choices: [
+      { icon: "🙅", label: "Ne, děkuji", next: "s3" },
+      { icon: "🍬", label: "Vezmu si", branch: "c1" },
+    ],
+  },
+  c1: {
+    scene: "candybox",
+    text: ["Vezmeš si bonbon.", "Pán se usměje:", "„V autě mám celou krabici.", "Pojď si vybrat!“"],
+    choices: [
+      { icon: "🗑️", label: "Zahodím ho a jdu pryč", next: "s3", praise: ["Správně!", "Bonbon byl návnada.", "A mohl v něm být jed."] },
+      { icon: "😋", label: "Sním ho", branch: "p1" },
+      { icon: "🚙", label: "Jdu k autu pro další", branch: "k1", flag: "inCar" },
+    ],
+  },
+  s3: {
+    scene: (st) => (st.saidName ? "doorName" : "door"),
+    text: (st) => ["Pán otevře dveře.", st.saidName ? `„${PLAYER.vocative}, znám tvou maminku.` : "„Znám tvou maminku.", "Poslala mě pro tebe. Svezu tě.“"],
+    choices: [
+      { icon: "🏃", label: "Utíkám pryč", next: "s4",
+        praise: (st) => (st.saidName ? ["Správně!", "Pán znal tvé jméno, jen protože jsi mu ho řekl.", "Maminku nezná!"] : null) },
+      { icon: "🚙", label: "Nastoupím", branch: "k1", flag: "inCar" },
+      { icon: "🤔", label: "Čekám", bad: { face: "😨", text: ["Čekáš.", "Pán vystoupí a jde k tobě…"], lesson: "Nečekej. Hned utíkej!" } },
+    ],
+  },
+  s4: {
+    scene: "chase",
+    text: ["Pán jde za tebou.", "Kroky jsou rychlé.", "Blíž a blíž…"],
+    choices: [
+      { icon: "📣", label: "Křičím: „Neznám vás!“", next: "s5" },
+      { icon: "🤫", label: "Jsem potichu", bad: { face: "😰", text: ["Nikdo nic neslyší.", "Pán je pořád blíž."], lesson: "Křič! Lidé tě uslyší." } },
+    ],
+  },
+  s5: {
+    scene: "bakery",
+    text: ["Lidé se otočí.", "Vidíš pekárnu. Svítí tam světlo.", "Vidíš tmavé keře."],
+    choices: [
+      { icon: "🥖", label: "Běžím do pekárny", next: "s6", praise: ["Správně!", "Hned jak to šlo, utekl jsi k lidem."] },
+      { icon: "🌳", label: "Schovám se do keřů", bad: { face: "😱", text: ["Schováš se. Je tu tma a ticho.", "Slyšíš kroky…"], lesson: "Tady ti nikdo nepomůže. Běž k lidem!" } },
+    ],
+  },
+  s6: {
+    scene: "bakeryIn",
+    text: ["Pán se lekne a odjede.", "Paní prodavačka se ptá:", "„Co se stalo?“"],
+    choices: [
+      { icon: "🗣️", label: "Řeknu všechno", next: "s7" },
+      { icon: "🙊", label: "Nic neřeknu", bad: { face: "😟", text: ["Paní neví, že potřebuješ pomoc.", "Pán může přijít znovu."], lesson: "Vždy to řekni dospělému." } },
+    ],
+  },
+  s7: {
+    scene: "mom",
+    text: ["Paní zavolá mamince.", "Maminka hned přiběhne.", "Ptá se: „Jaké bylo to auto?“"],
+    choices: COLOR_CHOICES("endGood"),
+  },
+
+  // ----- Car branch: got into the car -----
+  k1: {
+    scene: "carInside",
+    text: ["Nastoupíš. Cvak!", "Dveře se zamknou.", "Auto se rozjede.", "Pán se už neusmívá."],
+    choices: [
+      { icon: "📣", label: "Křičím a bouchám na okno", next: "k2" },
+      { icon: "😶", label: "Sedím potichu", bad: { face: "😨", text: ["Pán pustí nahlas rádio.", "Nikdo tě neslyší."], lesson: "Nebuď potichu! Dělej hluk." } },
+    ],
+  },
+  k2: {
+    scene: "gas",
+    text: ["Auto zastaví u benzínky.", "Pán vystoupí a jde zaplatit.", "Dveře nejsou zamčené!"],
+    choices: [
+      { icon: "🏃", label: "Hned utíkám pryč", next: "k3", praise: ["Výborně!", "Využil jsi první šanci."] },
+      { icon: "🪑", label: "Počkám v autě", bad: { face: "😱", text: ["Pán se vrací…", "Cvak! Zase zamčeno."], lesson: "Nečekej! Teď byla tvoje šance." } },
+      { icon: "✊", label: "Jen bouchám na okno", warn: true, bad: { face: "🤔", text: ["Dobře, ale…", "dveře byly otevřené!"], lesson: "Když můžeš utéct, uteč!" } },
+    ],
+  },
+  k3: {
+    scene: "shopIn",
+    text: ["Běžíš do obchodu.", "Kam teď?"],
+    choices: [
+      { icon: "👩‍💼", label: "K paní u pokladny: „Pomoc! Neznám ho!“", next: "k4", praise: ["Správně!", "Hned jak to šlo, řekl jsi to dospělému."] },
+      { icon: "🚻", label: "Schovám se na záchod", bad: { face: "😰", text: ["Na záchodě nikdo neví,", "že potřebuješ pomoc."], lesson: "Běž k lidem a řekni to!" } },
+    ],
+  },
+  k4: {
+    scene: "police",
+    text: ["Paní tě schová za pult.", "Volá policii.", "Přijede policista a ptá se:", "„Jaké bylo to auto?“"],
+    choices: COLOR_CHOICES("endRescued"),
+  },
+
+  // ----- Poison branch: ate the candy -----
+  p1: {
+    scene: "dizzy",
+    text: ["Sníš bonbon.", "Je divně hořký.", "Točí se ti hlava.", "Pán otevírá dveře auta…"],
+    choices: [
+      { icon: "🏃", label: "Utíkám do pekárny k lidem", next: "p2", praise: ["Správně!", "I když je ti zle, běž k lidem."] },
+      { icon: "🪑", label: "Sednu si na zem", bad: { face: "😱", text: ["Pán jde k tobě!"], lesson: "Hned utíkej k lidem!" } },
+    ],
+  },
+  p2: {
+    scene: "sick",
+    text: ["Doběhneš do pekárny.", "Je ti moc špatně.", "Zvracíš."],
+    choices: [
+      { icon: "🗣️", label: "Řeknu: „Pán mi dal bonbon!“", next: "p3" },
+      { icon: "🙊", label: "Nic neřeknu, stydím se", bad: { face: "😟", text: ["Paní neví, co ti je."], lesson: "Vždy řekni, co jsi snědl!" } },
+    ],
+  },
+  p3: {
+    scene: "hospital",
+    text: ["Paní volá sanitku.", "V nemocnici ti paní doktorka pomůže.", "Musíš tam zůstat do zítřka."],
+    choices: [{ icon: "▶️", label: "Dál", next: "p4" }],
+  },
+  p4: {
+    scene: "hospitalPolice",
+    text: ["Přijde maminka a policista.", "Policista se ptá:", "„Jaké bylo to auto?“"],
+    choices: COLOR_CHOICES("endHospital"),
+  },
+
+  // ----- Endings -----
+  endGood: {
+    scene: "endGood", end: true,
+    text: ["Maminka tě obejme.", "„Jsi chytrý a statečný!“"],
+  },
+  endRescued: {
+    scene: "endRescued", end: true,
+    text: ["Jsi v bezpečí. Uf!", "Maminka tě pevně obejme.", "Byl jsi rychlý a statečný.", "Ale mohlo to dopadnout zle.", "Do cizího auta nikdy nenastupuj!"],
+  },
+  endHospital: {
+    scene: "endHospital", end: true,
+    text: ["Uzdravíš se.", "Ale bolelo to a bylo to zlé.", "Maminka tě drží za ruku.", "Od cizích nikdy nic neber!"],
+  },
+};
+
+const RULES = [
+  "⭐ Od cizích nic neberu.",
+  "⭐ Cizím neříkám své jméno.",
+  "⭐ Do cizího auta nenastoupím.",
+  "⭐ Jakmile můžu, uteču k lidem a řeknu: „Pomoc, neznám ho!“",
+];
+
+// ===== Engine =====
+let state;
+function reset() { state = { node: "s1", mistakes: 0, saidName: false, inCar: false, ateCandy: false }; render(); }
+
+const val = (v) => (typeof v === "function" ? v(state) : v);
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Text-to-speech (Czech). Strips emoji so the voice reads only words.
+function speak(lines) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const txt = lines.join(" ").replace(/[\p{Extended_Pictographic}‍️]/gu, "");
+  const u = new SpeechSynthesisUtterance(txt);
+  u.lang = "cs-CZ"; u.rate = 0.85;
+  const v = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith("cs"));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+function el(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; }
+
+function render() {
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  const n = NODES[state.node];
+  const app = document.getElementById("app");
+  const lines = val(n.text);
+  app.innerHTML = "";
+  app.appendChild(el(`<div class="top"><span>🍬 Bonbon z modrého auta</span><button title="Znovu od začátku">🔄</button></div>`));
+  app.querySelector(".top button").onclick = () => { if (confirm("Začít znovu?")) reset(); };
+  app.appendChild(el(`<div class="scene">${SCENES[val(n.scene)]()}</div>`));
+  const t = el(`<div class="text">${lines.map((l) => `<p>${l}</p>`).join("")}<button class="speak">🔊</button></div>`);
+  app.appendChild(t);
+
+  if (n.end) {
+    const stars = state.inCar || state.ateCandy ? 1 : state.mistakes === 0 ? 3 : state.mistakes <= 2 ? 2 : 1;
+    app.appendChild(el(`<div class="stars">${"⭐".repeat(stars)}${"☆".repeat(3 - stars)}</div>`));
+    app.appendChild(el(`<div class="rules">${RULES.map((r) => `<p>${r}</p>`).join("")}</div>`));
+    const again = el(`<button class="choice"><span class="ic">🔄</span><span>Hrát znovu</span></button>`);
+    again.onclick = reset;
+    app.appendChild(again);
+    t.querySelector(".speak").onclick = () => speak([...lines, ...RULES]);
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  const choices = shuffle(n.choices);
+  t.querySelector(".speak").onclick = () => speak([...lines, "Co uděláš?", ...choices.map((c) => c.label + ".")]);
+  const box = el(`<div class="choices"></div>`);
+  for (const c of choices) {
+    const b = el(`<button class="choice"><span class="ic">${c.icon}</span><span>${c.label}</span></button>`);
+    b.onclick = () => choose(c);
+    box.appendChild(b);
+  }
+  app.appendChild(box);
+  window.scrollTo(0, 0);
+}
+
+function choose(c) {
+  if (c.bad) {
+    if (!c.soft) state.mistakes++;
+    popup(c.warn ? "warn" : "bad", c.bad.face, c.bad.text, c.bad.lesson, "⏪ Vrátit čas", render);
+    return;
+  }
+  if (c.branch) {
+    state.mistakes++;
+    if (c.flag) state[c.flag] = true;
+    if (c.branch === "p1") state.ateCandy = true;
+    if (c.branch === "k1") state.inCar = true;
+    go(c.branch);
+    return;
+  }
+  const praise = val(c.praise);
+  if (praise) popup("good", "✅", praise.slice(0, -1), praise[praise.length - 1], "Dál ▶", () => go(c.next));
+  else go(c.next);
+}
+
+function go(id) { state.node = id; render(); }
+
+function popup(kind, face, text, lesson, btnLabel, onClose) {
+  const o = el(`<div class="overlay"><div class="box ${kind}">
+    <button class="speak">🔊</button>
+    <div class="face">${face}</div>
+    ${text.map((l) => `<p>${l}</p>`).join("")}
+    <p class="lesson">${lesson}</p>
+    <button class="btn">${btnLabel}</button></div></div>`);
+  o.querySelector(".speak").onclick = () => speak([...text, lesson]);
+  o.querySelector(".btn").onclick = () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); o.remove(); onClose(); };
+  document.body.appendChild(o);
+}
+
+// Voices load asynchronously on Android/Chrome.
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
+reset();
+</script>
+</body>
+</html>
