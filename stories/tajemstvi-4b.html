@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tajemství 4.B</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#2a1f3d; --card:#fffaf3; --ink:#1f1a24; --accent:#8e44ad; --good:#2e9e5b; --bad:#d9534f; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); font-family:"Andika","Trebuchet MS",system-ui,sans-serif; }
+  #app { max-width:860px; margin:0 auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
+  .top { display:flex; justify-content:space-between; align-items:center; color:#fff; font-size:22px; font-weight:700; gap:8px; }
+  .top .btns { display:flex; gap:6px; }
+  .top button { font-size:24px; background:rgba(255,255,255,.12); border:none; color:#fff; cursor:pointer; border-radius:12px; padding:6px 10px; }
+  .chapter { color:#ffd6f5; text-align:center; font-size:20px; letter-spacing:2px; text-transform:uppercase; margin-top:6px; }
+  .text { background:var(--card); border-radius:20px; padding:18px 22px; position:relative; font-size:clamp(20px,3.2vw,27px); line-height:1.55; }
+  .text p { margin:0 0 12px; }
+  .text p:last-of-type { margin-bottom:0; }
+  .text .msg { background:#e8f5e9; border-left:6px solid #43a047; border-radius:10px; padding:8px 12px; font-family:system-ui,sans-serif; font-size:.9em; }
+  .text .msg.stin { background:#f3e5f5; border-left-color:#8e24aa; }
+  .text .msg.terka { background:#e3f2fd; border-left-color:#1e88e5; }
+  .speak { float:right; margin:0 0 6px 10px; width:52px; height:52px; border-radius:50%; border:none; background:#ffd166; font-size:26px; cursor:pointer; }
+  .pic { width:100%; margin:4px 0 14px; border-radius:16px; overflow:hidden; line-height:0; }
+  .pic svg { width:100%; height:auto; display:block; }
+  .choices { display:grid; gap:10px; }
+  .choice { display:flex; align-items:center; gap:14px; background:#fff; border:4px solid #e0c3f0; border-radius:18px; padding:12px 16px;
+    font-family:inherit; font-size:clamp(19px,3vw,25px); text-align:left; cursor:pointer; color:var(--ink); }
+  .choice:active { transform:scale(.98); background:#f7ecfc; }
+  .choice .ic { font-size:1.5em; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.75); display:flex; align-items:center; justify-content:center; padding:16px; z-index:10; }
+  .box { background:var(--card); border-radius:22px; max-width:640px; width:100%; max-height:90vh; overflow:auto; padding:20px 24px; border:7px solid var(--accent); }
+  .box.bad { border-color:var(--bad); text-align:center; }
+  .box h2 { margin:0 0 10px; }
+  .box p, .box li { font-size:clamp(18px,3vw,23px); line-height:1.45; }
+  .box .face { font-size:80px; line-height:1.1; }
+  .box .btn { margin-top:12px; font-family:inherit; font-size:22px; font-weight:700; border:none; border-radius:16px; padding:10px 24px; cursor:pointer; color:#fff; background:var(--accent); }
+  .box.bad .btn { background:var(--bad); }
+  .end-title { text-align:center; font-size:clamp(28px,5vw,42px); font-weight:700; color:#fff; margin:6px 0 0; }
+  .section { background:#fff; border-radius:18px; padding:14px 20px; font-size:clamp(18px,2.9vw,23px); line-height:1.5; }
+  .section h3 { margin:0 0 8px; color:var(--accent); }
+  .section p { margin:4px 0; }
+  .found { color:#1f7a44; } .missed { color:#999; }
+  .title-screen { text-align:center; color:#fff; padding:30px 10px; }
+  .title-screen h1 { font-size:clamp(40px,8vw,64px); margin:10px 0; }
+  .title-screen p { font-size:clamp(19px,3vw,24px); line-height:1.5; color:#f3e6ff; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// =====================================================================
+// "Tajemství 4.B" – interactive branching story for girls ~10 years old.
+// Second person, feminine forms, no personal names of the player.
+// Engine: NODES graph + state object (friendships, trust, clues, flags).
+// =====================================================================
+
+const SAVE_KEY = "tajemstvi4b_save";
+const ENDINGS_KEY = "tajemstvi4b_endings";
+
+// ---------- Clues (shown in the notebook "Zápisník") ----------
+const CLUES = {
+  bysme:   { stin: true,  text: "Stín píše „by jsme“ místo „bychom“. Stejnou chybu udělala Adéla v pozvánce na narozeniny." },
+  cas:     { stin: true,  text: "Stín poslal fotku ve středu v 10:17, při tělocviku. Mobil u sebe měly jen Adéla a Sofie, protože měly omluvenku." },
+  pero:    { stin: true,  text: "V šatně, kde ses svěřila Báře, ležel kousek růžového peří z přívěsku plameňáka. Plameňáka má na batohu Adéla." },
+  bus:     { stin: true,  text: "V autobuse přišla zpráva od Stína přesně ve chvíli, kdy Adéla dopsala něco na mobilu." },
+  nikola:  { stin: false, text: "Nikola tvrdí, že Stín je Bára. Důkaz ale nemá." },
+  dospela: { stin: false, text: "Terka píše jako dospělá: „upřímně řečeno“, „zlatíčko“." },
+  bunda:   { stin: false, text: "Terka věděla o tvé modré bundě a o 4.B. Fotku z výletu poslal do třídní skupiny Stín." },
+  kamera:  { stin: false, text: "Terka nikdy nezapne svou kameru. Pořád je „rozbitá“." },
+};
+const stinClueCount = (st) => Object.keys(st.clues).filter((k) => CLUES[k].stin).length;
+
+// ---------- Small emoji illustrations ----------
+const EMOJI_FONT = "'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif";
+function pic(top, bottom, items, ground) {
+  let s = `<svg viewBox="0 0 800 300" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>
+    <rect width="800" height="300" fill="url(#g)"/>`;
+  if (ground) s += `<rect y="230" width="800" height="70" fill="${ground}"/>`;
+  for (const [ch, x, y, size] of items)
+    s += `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" dominant-baseline="central" font-family="${EMOJI_FONT}">${ch}</text>`;
+  return s + "</svg>";
+}
+const PICS = {
+  classroom: () => pic("#fde2b8", "#f6c78f", [["🏫", 110, 110, 110], ["👩‍🏫", 330, 150, 110], ["👧", 520, 175, 90], ["👟", 600, 245, 50], ["🎒", 700, 190, 80]], "#c58b52"),
+  shoes:     () => pic("#cfe8ff", "#a6c8ec", [["🗑️", 250, 160, 120], ["👟", 255, 95, 60], ["👧", 470, 160, 100], ["😏", 640, 150, 90]], "#8aa1b8"),
+  lunch:     () => pic("#fff3d6", "#ffd9a0", [["🍽️", 130, 150, 90], ["👑", 320, 120, 70], ["🦩", 420, 170, 70], ["👧", 600, 160, 90], ["🥟", 700, 230, 50]], "#d9a066"),
+  phone:     () => pic("#2b2340", "#4a3a6e", [["📱", 400, 150, 170], ["😂", 220, 90, 70], ["👟", 580, 90, 70]]),
+  stin:      () => pic("#1a1026", "#3c2150", [["🕶️", 400, 120, 140], ["🦩", 560, 200, 80], ["📸", 240, 200, 80]]),
+  crying:    () => pic("#e0f2f1", "#b2dfdb", [["🚪", 200, 150, 140], ["😢", 420, 150, 110], ["🧻", 600, 200, 70]], "#80cbc4"),
+  coats:     () => pic("#ede7f6", "#d1c4e9", [["🧥", 150, 140, 120], ["🧥", 300, 140, 120], ["👂", 470, 130, 80], ["🪶", 640, 240, 60]], "#b39ddb"),
+  detective: () => pic("#fff8e1", "#ffe082", [["🔍", 200, 150, 140], ["📓", 420, 160, 110], ["🦩", 620, 150, 90]]),
+  game:      () => pic("#b3e5fc", "#81d4fa", [["🏝️", 180, 160, 140], ["🐴", 420, 170, 100], ["✨", 500, 90, 60], ["💬", 640, 110, 90]], "#4fc3f7"),
+  camera:    () => pic("#263238", "#37474f", [["💻", 400, 160, 150], ["🚫", 240, 110, 70], ["📷", 560, 110, 70]]),
+  secret:    () => pic("#311b92", "#5e35b1", [["🤫", 300, 150, 140], ["🔒", 520, 150, 110]]),
+  bus:       () => pic("#e3f2fd", "#bbdefb", [["🚌", 400, 150, 170], ["🦩", 620, 90, 70], ["📱", 200, 100, 70]], "#90a4ae"),
+  mall:      () => pic("#fce4ec", "#f8bbd0", [["🏬", 160, 140, 140], ["⛲", 420, 170, 120], ["🕐", 640, 110, 90]], "#ce93d8"),
+  danger:    () => pic("#3e2723", "#6d4c41", [["⛲", 200, 170, 120], ["🧔", 430, 150, 120], ["🐴", 520, 230, 60], ["❗", 650, 120, 90]]),
+  police:    () => pic("#0d1b4c", "#1a237e", [["🚓", 260, 180, 130], ["👮", 470, 160, 110], ["👧", 600, 180, 80]], "#283593"),
+  meeting:   () => pic("#fde2b8", "#f6c78f", [["👩‍🏫", 200, 150, 110], ["🗣️", 400, 150, 90], ["❓", 580, 130, 100]], "#c58b52"),
+  home:      () => pic("#ffccbc", "#ffab91", [["🏠", 200, 150, 140], ["👩", 430, 160, 100], ["☕", 560, 200, 60], ["💛", 650, 100, 60]], "#a1887f"),
+};
+
+// ---------- Helpers ----------
+const add = (st, k, n) => { st[k] = Math.max(-3, Math.min(5, (st[k] || 0) + n)); };
+const clue = (st, k) => { if (!st.clues[k]) { st.clues[k] = true; st.newClue = k; } };
+const M = (cls, who, txt) => `<div class="msg ${cls}"><b>${who}:</b> ${txt}</div>`;
+
+// =====================================================================
+// STORY
+// Each node: chapter?, pic?, text(st) -> array of paragraphs (HTML allowed),
+// choices: [{icon,label,if?(st),do?(st),next|next(st),bad?}]
+// =====================================================================
+const NODES = {
+
+// ======================= KAPITOLA 1 – NOVÁ HOLKA =======================
+a1: { chapter: "Kapitola 1 · Nová holka", pic: "classroom",
+  text: () => [
+    "Pondělí ráno. Ve třídě 4.B je hluk jako na trhu. Sedíš ve třetí lavici u okna vedle své nejlepší kamarádky Báry. Bára ti zrovna ukazuje novou gumu ve tvaru jahody.",
+    "Najednou se otevřou dveře. Paní učitelka Hájková přivede holku, kterou nikdo nezná. Má dlouhé tmavé vlasy, šedou mikinu a trochu obnošené tenisky.",
+    "„Děti, tohle je Ema. Přistěhovala se z Ostravy a od dneška je u nás,“ řekne paní učitelka. „Kdo si k ní sedne, aby jí to tu první dny ukázal?“",
+    "Ve třídě je ticho. Nikola z první lavice, která se chová jako královna třídy, se otočí na své kamarádky Adélu a Sofii a něco jim šeptne. Všechny tři se uchichtnou. Ema sklopí oči.",
+  ],
+  choices: [
+    { icon: "🙋‍♀️", label: "Přihlásím se. Sednu si k Emě.", do: (st) => { add(st, "ema", 2); st.satWithEma = true; }, next: "a2" },
+    { icon: "👭", label: "Zůstanu sedět s Bárou.", next: "a2" },
+    { icon: "🤭", label: "Šeptnu Báře vtip o Eminých teniskách.", do: (st) => { add(st, "ema", -1); add(st, "bara", -1); st.joked = true; }, next: "a2" },
+  ] },
+
+a2: { text: (st) => [
+    st.satWithEma
+      ? "Přesuneš si věci do zadní lavice k Emě. Bára se na tebe usměje a ukáže palec nahoru. Ema ti potichu řekne: „Díky.“ Je to jediné slovo, které za celou hodinu řekne, ale na konci hodiny ti půjčí pastelku, i když jsi ji ani nemusela prosit."
+      : st.joked
+        ? "Šeptneš Báře: „Ty boty má asi po babičce.“ Bára se nezasměje. „To je zlý,“ zamumlá. Ema sedí o dvě lavice dál a podle toho, jak zčervenala, to asi slyšela."
+        : "Ema si sedne sama do poslední lavice. Celou hodinu kreslí do sešitu malé koníky a s nikým nemluví.",
+    "O velké přestávce k tobě přijde Nikola. Za ní stojí Adéla s batohem, na kterém visí přívěšek – růžový plameňák s peříčky – a Sofie s telefonem v ruce.",
+    "„Hele,“ řekne Nikola a nakloní hlavu. „Líbíš se nám. Můžeš s náma chodit na oběd a ke stolu u okna. Máme i vlastní skupinu na mobilu.“ Odmlčí se. „Jen jedna podmínka. S tou novou se nebavíš. Je divná.“",
+    "Adéla se dívá do země. Sofie už píše něco do telefonu.",
+  ],
+  choices: [
+    { icon: "👑", label: "„Jasně, beru.“ Přidám se k Nikole.", do: (st) => { st.nikolaParty = true; add(st, "ema", -1); }, next: "a3" },
+    { icon: "🙅‍♀️", label: "„Díky, ale bavit se budu, s kým chci.“", do: (st) => { st.nikolaEnemy = true; add(st, "ema", 1); }, next: "a3" },
+    { icon: "🤔", label: "„Rozmyslím si to.“", do: (st) => { st.undecided = true; }, next: "a3" },
+  ] },
+
+a3: { pic: "shoes", text: (st) => [
+    "Další hodina je tělocvik. V šatně je zima a smrdí to tam starými botami. Převlékáš se v rohu za věšákem, když uslyšíš smích.",
+    "Nikola drží v ruce Eminy sportovní tenisky. Rozhlédne se, jestli se nikdo nedívá, a hodí je do koše na papíry. Pak přes ně ještě nahází zmačkané svačinové papíry. Adéla stojí u dveří a hlídá. Vypadá vyděšeně, ale nic neříká.",
+    st.nikolaParty
+      ? "Nikola tě uvidí a mrkne na tebe. „Ty nic neviděla, jo? Jsi přece s náma.“"
+      : "Nikola si tě všimne a zúží oči. „Jestli něco řekneš, budeš další.“",
+    "Do šatny vejde Ema. Rozhlíží se po lavici, kde nechala boty. Za minutu začíná hodina.",
+  ],
+  choices: [
+    { icon: "👟", label: "Vytáhnu boty z koše a dám je Emě.", do: (st) => { add(st, "ema", 2); st.savedShoes = true; st.nikolaParty = false; st.nikolaEnemy = true; }, next: "a4" },
+    { icon: "👩‍🏫", label: "Potichu to řeknu paní učitelce.", do: (st) => { add(st, "ema", 1); add(st, "teacher", 1); st.toldTeacherShoes = true; }, next: "a4" },
+    { icon: "🙈", label: "Dělám, že nic nevidím.", do: (st) => { st.lookedAway = true; }, next: "a4" },
+  ] },
+
+a4: { text: (st) => [
+    st.savedShoes
+      ? "Vylovíš boty z koše a otřeš z nich drobky. Ema na tebe chvíli nevěřícně kouká. „Kdo…?“ „To je jedno,“ řekneš. Nikola za tebou syčí jako had. Ema si boty zaváže a poprvé za celý den se usměje."
+      : st.toldTeacherShoes
+        ? "Pošeptáš to paní učitelce. Ta jde do šatny, boty najde a přísně se podívá na Nikolu. „Promluvíme si po hodině.“ Nikola netuší, kdo to řekl, ale podezíravě si prohlíží všechny holky."
+        : "Ema hledá boty, ale nenajde je. Musí cvičit v ponožkách. Kdykoli uklouzne, Nikola se nahlas směje. Ema má celou hodinu červené oči.",
+    "Pan učitel Novák zapíská. „Hrajeme vybíjenou! Kapitánky budou…“ podívá se do seznamu, „…Nikola a ty.“ Ukáže na tebe.",
+    "Stojíš před celou třídou a máš si vybrat první hráčku. Bára na tebe dělá prosebné oči. Nikola se tváří, že je jasné, že ji vybereš. A Ema stojí úplně vzadu, jako by chtěla zmizet.",
+  ],
+  choices: [
+    { icon: "👭", label: "Vyberu Báru.", do: (st) => { add(st, "bara", 1); }, next: "a5" },
+    { icon: "🙂", label: "Vyberu Emu.", do: (st) => { add(st, "ema", 2); }, next: "a5" },
+    { icon: "👑", label: "Vyberu Nikolu, ať je klid.", do: (st) => { add(st, "bara", -1); if (st.nikolaEnemy) st.nikolaEnemy = false; }, next: "a5" },
+  ] },
+
+a5: { pic: "lunch", text: (st) => [
+    "Ve školní jídelně jsou dneska knedlíky s omáčkou. Stojíš s tácem a díváš se, kam si sednout.",
+    "U okna sedí Nikola, Sofie a Adéla. Adéla si dává plameňáka z batohu na stůl a hladí ho po peříčkách, jako by to byl talisman. Nikola jí ho vytrhne a hodí ho přes stůl. „Ty jsi jak malá,“ řekne. Adéla zbledne, ale nic neřekne.",
+    "U prostředního stolu sedí sama Bára a mává na tebe.",
+    "V rohu sedí Ema. Sama. Jí pomalu a dívá se do talíře.",
+  ],
+  choices: [
+    { icon: "👑", label: "Sednu si k Nikole.", if: (st) => st.nikolaParty || st.undecided, do: (st) => { st.nikolaParty = true; add(st, "bara", -1); }, next: "a6" },
+    { icon: "👭", label: "Sednu si k Báře.", do: (st) => { add(st, "bara", 1); }, next: "a6" },
+    { icon: "🙂", label: "Sednu si k Emě.", do: (st) => { add(st, "ema", 1); add(st, "bara", -1); }, next: "a6" },
+    { icon: "🤝", label: "Vezmu Báru a sedneme si obě k Emě.", do: (st) => { add(st, "ema", 2); add(st, "bara", 1); st.trio = true; }, next: "a6" },
+  ] },
+
+a6: { text: (st) => [
+    st.trio
+      ? "U Emina stolu je najednou veselo. Ukáže se, že Ema umí skvěle napodobit pana školníka. Bára se smíchy skoro zakucká knedlíkem. Ema vám vypráví o Ostravě a o svých dvou morčatech, Pepovi a Žofce."
+      : "Oběd uteče rychle. Celou dobu ale přemýšlíš o tom, jak Nikola zacházela s Adélou. Proč je Adéla v té partě, když se k ní Nikola chová tak hnusně?",
+    "Odpoledne doma. Maminka krájí cibuli na večeři a ty sedíš u stolu nad úkolem z matiky. Ten se ti ale vůbec nedaří, protože pořád myslíš na školu.",
+    "„Tak co ve škole?“ zeptá se maminka a otře si slzy od cibule. „Máte prý novou spolužačku. Psala mi to paní učitelka.“",
+  ],
+  choices: [
+    { icon: "🗣️", label: "Povím mamince všechno – i o botách v koši.", do: (st) => { add(st, "rodice", 2); }, next: "a7" },
+    { icon: "😐", label: "„Dobrý.“ A pokračuju v úkolu.", next: "a7" },
+    { icon: "🙄", label: "„Ta nová je divná. Nikdo ji nemá rád.“", do: (st) => { add(st, "rodice", -1); }, next: "a7" },
+  ] },
+
+a7: { pic: "phone", text: (st) => [
+    "Večer ti cinkne mobil. Třídní skupina „4.B 🔥“. Je v ní celá třída kromě Emy – tu tam ještě nikdo nepřidal.",
+    M("", "Nikola", "Kdo ve třídě nosí boty po babičce? 👟👵😂"),
+    "Pod zprávou přibývají smajlíci. 😂 od Sofie. 😂 od Kuby. 😂 od Adély. Pak od dalších a dalších. Někdo pošle obrázek staré babičky s holí. Všichni vědí, o koho jde.",
+    "Tvůj palec visí nad obrazovkou. Bára ti zrovna píše soukromě: „Vidíš to? 😬“",
+  ],
+  choices: [
+    { icon: "😂", label: "Dám taky smajlíka. Je to jen sranda.", do: (st) => { add(st, "ema", -2); st.mocked = true; }, next: "a7b" },
+    { icon: "✋", label: "Napíšu do skupiny: „Tohle není vtipný.“", do: (st) => { add(st, "ema", 2); st.nikolaEnemy = true; st.nikolaParty = false; st.stoodUp = true; }, next: "a7b" },
+    { icon: "💬", label: "Napíšu Emě soukromě, ať si toho nevšímá.", do: (st) => { add(st, "ema", 1); }, next: "a7b" },
+    { icon: "📵", label: "Nic nenapíšu a zhasnu mobil.", next: "a7b" },
+  ] },
+
+a8: { text: (st) => [
+    st.stoodUp
+      ? "Po tvé zprávě je ve skupině chvíli ticho. Pak napíše Kuba: „Má pravdu.“ A Tomáš, nejlepší fotbalista třídy, pošle 👍. Nikola smaže svoji zprávu a napíše jen: „Vy nemáte smysl pro humor.“"
+      : st.mocked
+        ? "Ráno ve škole Ema nikoho nezdraví. Při čtení se jí třese hlas. Pochopíš, že ty smajlíky viděla – někdo jí poslal screenshot. Když jdeš kolem, odvrátí se."
+        : "Zbytek týdne proběhne celkem v klidu. Nikola a Ema se míjejí jako kočka a pes.",
+    "V pátek po škole k tobě u šatny přijde Ema. Kouká do země a mačká popruh batohu.",
+    st.ema >= 2
+      ? "„Nechtěla bys… v sobotu přijít ke mně? Mám ta morčata. A mamka peče buchty.“ Je vidět, že ji stálo hodně odvahy se zeptat."
+      : "„Asi bys stejně nechtěla, ale… v sobotu mám doma morčata a mamka peče buchty. Kdybys chtěla…“ nedořekne to.",
+    st.nikolaParty ? "Za rohem stojí Nikola: „V sobotu jdeme do obchoďáku. Jdeš, ne?“" : "",
+  ].filter(Boolean),
+  choices: [
+    { icon: "🐹", label: "„Jasně, ráda přijdu!“", do: (st) => { add(st, "ema", 2); st.emaHome = true; }, next: "b1" },
+    { icon: "🛍️", label: "Půjdu radši s Nikolou do obchoďáku.", if: (st) => st.nikolaParty, do: (st) => { add(st, "ema", -1); }, next: "b1" },
+    { icon: "😕", label: "„Nemám čas, promiň.“", do: (st) => { add(st, "ema", -1); }, next: "b1" },
+  ] },
+
+// ======================= KAPITOLA 2 – STÍN VE SKUPINĚ =======================
+b1: { chapter: "Kapitola 2 · Stín ve skupině", pic: "stin",
+  text: (st) => [
+    st.emaHome
+      ? "Sobota u Emy byla nejlepší za celý podzim. Morče Pepa ti spalo na klíně a Emina maminka tě naučila péct šneky se skořicí. Ema doma vůbec není tichá – je vtipná a umí krásně kreslit koně."
+      : "Víkend utekl jako voda. V neděli večer sedíš v pokoji a koukáš do mobilu.",
+    "Ve středu dopoledne se ve třídní skupině objeví nový člen. Nikdo neví, kdo ho přidal. Jmenuje se <b>Stín4B</b> a místo fotky má černý obrázek.",
+    M("stin", "Stín4B 🦩", "ahojky 4.B 🦩 vím o vás všechno. a budu to sem dávat 😈"),
+    "O chvilku později pošle fotku. Je na ní Ema v jídelně, jak jí knedlíky. Je vyfocená ze strany a zrovna má plnou pusu.",
+    M("stin", "Stín4B 🦩", "nová si dává třetí knedlík 🦩😂 by jsme jí měli dát dietu"),
+    "Zpráva přišla v 10:17. Pod fotkou začnou přibývat smajlíci.",
+  ],
+  choices: [
+    { icon: "📤", label: "Přepošlu to kamarádce z kroužku. To je síla!", do: (st) => { add(st, "ema", -3); st.sharedPhoto = true; }, next: "b2" },
+    { icon: "✍️", label: "Napíšu Stínovi: „Okamžitě to smaž!“", do: (st) => { add(st, "ema", 1); st.stoodUp = true; }, next: "b2" },
+    { icon: "📸", label: "Udělám screenshot a ukážu ho dospělému.", do: (st) => { add(st, "rodice", 1); add(st, "teacher", 1); st.evidence = true; add(st, "ema", 1); }, next: "b2" },
+    { icon: "😶", label: "Nic. Hlavně ať si mě Stín nevšimne.", next: "b2" },
+  ] },
+
+b2: { pic: "crying", text: (st) => [
+    st.sharedPhoto
+      ? "Kamarádka z kroužku odepíše: „Kdo to je? 😂“ a pošle to dál. Za hodinu fotku viděla půlka školy. Až pozdě ti dojde, že už ji nikdy nikdo nesmaže."
+      : st.evidence
+        ? "Screenshot ukážeš paní učitelce Hájkové. Ta se zamračí. „Děkuju. Takové věci nejsou vtip. Je to šikana a budu to řešit.“ Fotku si uloží."
+        : "Fotka visí ve skupině celý den. Nikdo ji nesmaže.",
+    "O přestávce jdeš na záchod. Z poslední kabinky slyšíš tiché vzlykání. Pod dveřmi vidíš známé obnošené tenisky.",
+    "„Emo?“ zeptáš se. Vzlykání na chvíli ztichne. „Běž pryč,“ ozve se zpoza dveří. „Všichni se mi smějou. Chci zpátky do Ostravy.“",
+    "Zazvoní na hodinu. Na chodbě je slyšet dupot.",
+  ],
+  choices: [
+    { icon: "🫂", label: "Zůstanu. Počkám, až Ema vyjde, a obejmu ji.", if: (st) => !st.sharedPhoto, do: (st) => { add(st, "ema", 2); st.comfortedEma = true; }, next: "b3" },
+    { icon: "👩‍🏫", label: "Doběhnu pro paní učitelku.", do: (st) => { add(st, "ema", 1); add(st, "teacher", 1); }, next: "b3" },
+    { icon: "🏃‍♀️", label: "Odejdu. Nevím, co bych řekla.", do: (st) => { st.leftEma = true; }, next: "b3" },
+    { icon: "😔", label: "Řeknu Emě, že mě to mrzí, že jsem fotku poslala dál.", if: (st) => st.sharedPhoto, do: (st) => { add(st, "ema", 2); st.apologized = true; }, next: "b3" },
+  ] },
+
+b3: { pic: "coats", text: (st) => [
+    st.comfortedEma || st.apologized
+      ? "Ema nakonec vyjde. Má červený nos. Chvíli spolu jen stojíte. „Díky,“ řekne. „Ty jsi jediná, kdo se na mě nekouká jako na mimozemšťana.“"
+      : "Na hodinu dorazíš pozdě. Ema přijde ještě později a sedne si, aniž by se na kohokoli podívala.",
+    "Odpoledne po škole se s Bárou převlékáte v šatně. Je tam přítmí, svítí jen jedna zářivka a na věšácích visí spousta bund.",
+    "Bára se k tobě nakloní a zašeptá: „Hele… řekni mi konečně, kdo se ti líbí. Já vím, že někdo. Přísahám, že to nikomu neřeknu. Na našeho křečka.“",
+    "Opravdu ti někdo líbí. Tomáš. Má smějící se oči a vždycky ti podrží dveře. Ještě jsi to neřekla vůbec nikomu.",
+    "Za bundami na věšáku něco tiše zašustí. Asi průvan.",
+  ],
+  choices: [
+    { icon: "💌", label: "Pošeptám Báře: „Tomáš.“", do: (st) => { st.secretTold = true; add(st, "bara", 1); }, next: "b4" },
+    { icon: "🤐", label: "„To je moje tajemství. Promiň.“", do: (st) => { st.secretTold = false; }, next: "b4" },
+    { icon: "🧥", label: "Nejdřív se podívám, kdo je za bundami.", do: (st) => { st.checkedCoats = true; }, next: "b3x" },
+  ] },
+
+b3x: { text: () => [
+    "Odhrneš bundy. Nikdo tam není. Jen pootevřené dveře do chodbičky k tělocvičně se pomalu houpou, jako by jimi někdo právě proklouzl.",
+    "Na zemi pod věšákem leží malé růžové peříčko. Zvedneš ho. Je měkoučké a na konci má kousek lepidla.",
+    "„Co děláš?“ diví se Bára. „Nic,“ řekneš a peříčko schováš do kapsy. Někde jsi takové už viděla… ale teď si nemůžeš vzpomenout kde.",
+    "Bára pořád čeká na odpověď. „Tak kdo se ti líbí?“",
+  ],
+  choices: [
+    { icon: "💌", label: "Pošeptám Báře: „Tomáš.“", do: (st) => { st.secretTold = true; add(st, "bara", 1); clue(st, "pero"); }, next: "b4" },
+    { icon: "🤐", label: "„Řeknu ti to jindy. Tady ne.“", do: (st) => { clue(st, "pero"); }, next: "b4" },
+  ] },
+
+b4: { text: (st) => st.secretTold ? [
+    "Druhý den ráno, ještě v autobuse do školy, ti cinkne mobil. Třídní skupina.",
+    M("stin", "Stín4B 🦩", "ahojky 🦩 velký tajemství! víte, komu se líbí TOMÁŠ? 😍😍 no přece…"),
+    "A pod tím je tvoje fotka ze školního výletu. Ta, na které máš modrou bundu a pusu od zmrzliny. Někdo kolem ní nakreslil srdíčka.",
+    "Ve třídě se všichni otáčejí. Kluci dělají mlaskavé zvuky. Tomáš zčervená, odvrátí se a celý den se ti vyhýbá. Chce se ti propadnout do země.",
+    "Tohle věděla jen jedna jediná osoba. Bára. Sedí vedle tebe a je bílá jako stěna. „Já… já jsem to nikomu neřekla,“ šeptá. „Přísahám!“",
+  ] : [
+    "Druhý den ráno ti cinkne mobil. Třídní skupina.",
+    M("stin", "Stín4B 🦩", "ahojky 🦩 tady je naše hvězda 😂😂"),
+    "A pod tím je tvoje fotka ze školního výletu. Ta, na které máš modrou bundu a pusu od zmrzliny. Někdo ti domaloval kníry a uši jako prase.",
+    "Ve třídě se všichni otáčejí a chrochtají. Chce se ti propadnout do země. Proč zrovna ty? Co jsi komu udělala?",
+    "Bára ti stiskne ruku pod lavicí. „Nevšímej si toho. Zjistíme, kdo to je.“",
+  ],
+  choices: [
+    { icon: "😡", label: "Před celou třídou zakřičím na Báru: „Ty zrádkyně!“", if: (st) => st.secretTold, do: (st) => { st.accusedBara = true; st.bara = -3; }, next: "b5" },
+    { icon: "🤨", label: "Zeptám se Báry o přestávce v klidu.", if: (st) => st.secretTold, do: (st) => { st.askedBara = true; }, next: "b4b" },
+    { icon: "🔍", label: "Nebudu nikoho obviňovat. Zjistím, kdo je Stín.", do: (st) => { st.detective = true; }, next: "b5" },
+    { icon: "🏠", label: "Řeknu, že mi je zle, a pojedu domů.", do: (st) => { st.ranHome = true; }, next: "b5" },
+  ] },
+
+b4b: { text: () => [
+    "O přestávce odvedeš Báru na konec chodby k oknu. „Báro, podívej se mi do očí. Řeklas to někomu?“",
+    "Bára má slzy na krajíčku. „Nikomu. Ani mamce. Ale…“ zarazí se. „Když jsme se včera bavily v šatně, slyšela jsem, jak někdo za bundami odchází. Myslela jsem, že je to průvan.“",
+    "Chvíli mlčíte. Pak Bára řekne: „Někdo nás poslouchal. A ten někdo je Stín.“",
+    "Máš v sobě zmatek. Můžeš jí věřit? Je to tvoje nejlepší kamarádka už od školky…",
+  ],
+  choices: [
+    { icon: "🤝", label: "Věřím jí. Pátráme spolu.", do: (st) => { add(st, "bara", 2); st.baraPartner = true; }, next: "b5" },
+    { icon: "😒", label: "Nevěřím jí. Pátrám sama.", do: (st) => { add(st, "bara", -1); }, next: "b5" },
+  ] },
+
+b5: { pic: "detective", text: (st) => {
+    const helpers = [st.baraPartner ? "Bára" : null, st.ema >= 3 ? "Ema" : null].filter(Boolean);
+    const p = [];
+    if (st.inv === 0) {
+      p.push(st.accusedBara
+        ? "Bára s tebou od té chvíle nepromluvila ani slovo. Sedla si do jiné lavice. Je ti divně – ale musíš zjistit pravdu."
+        : st.ranHome
+          ? "Doma ležíš v posteli, ale nemůžeš usnout. Nakonec si vezmeš sešit a napíšeš na první stranu: ZÁPISNÍK – KDO JE STÍN?"
+          : "Doma si vezmeš starý sešit a na první stranu napíšeš velkými písmeny: ZÁPISNÍK – KDO JE STÍN?");
+      if (helpers.length) p.push(`Druhý den o velké přestávce se k tobě přidá ${helpers.join(" a ")}. „Jsme v tom spolu,“ řekne ${helpers[0]}.`);
+      p.push("Do konce týdne máš čas jen na <b>tři</b> pátrání. Dobře si vyber, čemu se budeš věnovat. Nápovědy můžou být všude – ve zprávách, ve škole, v lidech.");
+    } else {
+      p.push(st.inv === 1 ? "Do zápisníku si zapíšeš, co jsi zjistila. Máš čas ještě na dvě pátrání." : "Do zápisníku si zapíšeš, co jsi zjistila. Zbývá poslední pátrání.");
+    }
+    return p;
+  },
+  choices: [
+    { icon: "📋", label: "Zjistím, kdo měl ve středu volno z tělocviku.", if: (st) => !st.invDone.i1, next: "i1" },
+    { icon: "✍️", label: "Prozkoumám, jak Stín píše.", if: (st) => !st.invDone.i2, next: "i2" },
+    { icon: "🧥", label: "Prohledám šatnu, kde jsme se bavily.", if: (st) => !st.invDone.i3 && !st.clues.pero, next: "i3" },
+    { icon: "👑", label: "Zeptám se přímo Nikoly.", if: (st) => !st.invDone.i4, next: "i4" },
+  ] },
+
+i1: { text: (st) => [
+    "Stín poslal fotku Emy ve středu v 10:17. Ve středu ve třetí hodině má 4.B tělocvik. A při tělocviku jsou všechny mobily zamčené ve skříňce u pana učitele Nováka. To je pravidlo.",
+    "Kdo tedy mohl v 10:17 psát do mobilu? Jen ten, kdo necvičil a seděl na lavičce.",
+    "Zajdeš za panem učitelem Novákem do kabinetu. Voní tam kafe a gumové míče. „Kdo ve středu necvičil?“ zopakuje a zalistuje v notesu. „Adéla a Sofie. Obě měly omluvenku. A proč to chceš vědět?“",
+    "„Jen tak,“ řekneš. Zapíšeš si do zápisníku dvě jména. Adéla a Sofie. Obě patří k Nikole.",
+  ],
+  choices: [{ icon: "📓", label: "Zapsat stopu a pokračovat", do: (st) => { clue(st, "cas"); st.invDone.i1 = true; st.inv++; }, next: (st) => (st.inv >= 3 ? "b6" : "b5") }] },
+
+i2: { text: () => [
+    "Večer si projdeš všechny zprávy od Stína. Je jich už sedm. Pozorně je čteš jednu po druhé a všímáš si drobností.",
+    "Vždycky začíná slovem „ahojky“. Vždycky přidá plameňáka 🦩. A dvakrát napsal „by jsme“ – místo správného „bychom“. Paní učitelka by to podtrhla červeně.",
+    "Pak tě něco napadne. Sjedeš ve skupině hodně dlouho nahoru, až do září. Tam najdeš pozvánku na narozeninovou oslavu:",
+    M("", "Adéla", "Ahojky všichni 🦩 v sobotu slavím narozky, by jsme rádi pozvali celou třídu! 🎂"),
+    "Ahojky. Plameňák. A „by jsme“. Zatajíš dech.",
+  ],
+  choices: [{ icon: "📓", label: "Zapsat stopu a pokračovat", do: (st) => { clue(st, "bysme"); st.invDone.i2 = true; st.inv++; }, next: (st) => (st.inv >= 3 ? "b6" : "b5") }] },
+
+i3: { text: () => [
+    "Po škole proklouzneš do šatny. Je prázdná a ticho tam ruší jen kapající kohoutek.",
+    "Prohledáš lavici, věšáky i podlahu pod bundami. U dveří do chodbičky k tělocvičně něco zahlédneš. Malé růžové peříčko s kouskem lepidla na konci.",
+    "Kde jsi takové peříčko viděla? Zavřeš oči a vzpomínáš… Jídelna. Stůl u okna. Adéla hladí svého plameňáka z batohu a Nikola jí ho vytrhne a hodí přes stůl.",
+    "Tenhle přívěšek má peříčka přilepená lepidlem. A teď jedno chybí.",
+  ],
+  choices: [{ icon: "📓", label: "Zapsat stopu a pokračovat", do: (st) => { clue(st, "pero"); st.invDone.i3 = true; st.inv++; }, next: (st) => (st.inv >= 3 ? "b6" : "b5") }] },
+
+i4: { text: (st) => [
+    "Najdeš Nikolu u automatu na pití. Zrovna si kupuje ledový čaj. „Nikolo, nevíš, kdo je Stín?“",
+    "Nikola se pomalu otočí a usměje se, jako by čekala, že přijdeš. „Já? Myslíš, že bych dělala takový hlouposti? Ale…“ nakloní se k tobě, „…na tvým místě bych se podívala na Báru. Má nový mobil. A je divně tichá. A kdo jiný věděl tvoje tajemství?“",
+    "Odejde a nechá tě tam stát. Adéla, která stála opodál, se na tebe krátce podívá. Vypadá, jako by ti chtěla něco říct. Pak rychle odejde za Nikolou.",
+    "Nikola zněla hodně jistě. Ale důkaz nemá žádný.",
+  ],
+  choices: [{ icon: "📓", label: "Zapsat do zápisníku a pokračovat", do: (st) => { clue(st, "nikola"); st.invDone.i4 = true; st.inv++; st.sawAdelaLook = true; }, next: (st) => (st.inv >= 3 ? "b6" : "b5") }] },
+
+a7b: { text: (st) => [
+    "Druhý den ráno se Kuba otočí na celou třídu. „Hele, Ema ještě není ve skupině. Kdo ji tam přidá? Má ji tam mít každej.“",
+    "Nikola protočí oči. „Proč? Aby nám tam psala o morčatech?“ Sofie se zasměje. Adéla nic neříká a kreslí si na okraj sešitu plameňáka.",
+    st.mocked
+      ? "Myslíš na včerejší zprávy a smajlíky. Kdyby se Ema dostala do skupiny, uvidí všechno, co tam je. I ten tvůj 😂."
+      : "Ema sedí v lavici a dělá, že neposlouchá. Ale její uši jsou celé červené.",
+    "Paní učitelka zrovna vchází do třídy. Na rozhodnutí máš pár vteřin.",
+  ],
+  choices: [
+    { icon: "➕", label: "„Přidám ji já.“ A rovnou se jí zeptám na číslo.", do: (st) => { add(st, "ema", 1); st.addedEma = true; }, next: "a8" },
+    { icon: "❓", label: "Nejdřív se Emy zeptám, jestli tam vůbec chce být.", do: (st) => { add(st, "ema", 2); st.askedEmaGroup = true; }, next: "a8" },
+    { icon: "🤷‍♀️", label: "Nechám to na ostatních.", next: "a8" },
+  ] },
+
+b6: { pic: "stin", text: (st) => [
+    "V sobotu večer ti přijde soukromá zpráva. Ne do skupiny. Jen tobě.",
+    M("stin", "Stín4B 🦩", "ahojky 🦩 vím, že po mně pátráš. přestaň. by jsme se mohly domluvit. pošli mi nějakou trapnou fotku Emy a já tě nechám na pokoji. a smažu tu tvoji fotku z výletu."),
+    "Zíráš na obrazovku. Stín ví, že pátráš. Kdo mu to řekl? A nabízí ti obchod: Ema za tebe.",
+    st.ema >= 3 ? "Myslíš na Emu, na morčata, na šneky se skořicí. Na to, jak se poprvé zasmála." : "Ema by se to stejně nedozvěděla… nebo jo?",
+  ],
+  choices: [
+    { icon: "📤", label: "Pošlu Stínovi fotku Emy. Hlavně ať mám klid.", do: (st) => { add(st, "ema", -3); st.betrayedEma = true; }, next: "b6x" },
+    { icon: "📸", label: "Udělám screenshot a v pondělí ho dám paní učitelce.", do: (st) => { add(st, "teacher", 2); st.evidence = true; }, next: "b7" },
+    { icon: "✍️", label: "Odepíšu: „Ne. A já tě najdu.“", do: (st) => { st.braveReply = true; }, next: "b7" },
+  ] },
+
+b6x: { text: () => [
+    "Pošleš fotku. Ema na ní spí v autobuse s otevřenou pusou. Je ti z toho hned špatně.",
+    "Stín ji v neděli dá do skupiny. Tvoji fotku z výletu ale nesmaže. Napíše jen: „díky za fotku 🦩😂“ – a všichni teď vědí, odkud ji má.",
+    "V pondělí si Ema sedne co nejdál od tebe. Nepodívá se na tebe ani jednou.",
+    "Stín tě oklamal. Takoví lidé sliby nedodržují.",
+  ],
+  choices: [
+    { icon: "😔", label: "Omluvím se Emě.", do: (st) => { add(st, "ema", 1); st.apologized = true; }, next: "b7" },
+    { icon: "😶", label: "Budu dělat, že se nic nestalo.", next: "b7" },
+  ] },
+
+c2b: { text: (st) => [
+    "Jednou večer, když už je skoro deset, ti Terka napíše:",
+    M("terka", "Terka_11 🐴", "Hele, smaž prosím naše zprávy, jo? 🙏 Kdyby je našla tvoje mamka, mohla by si myslet něco blbýho. Já svoje mažu taky. Dospělí jsou divní 🙄"),
+    "Proč by se mamka měla zlobit kvůli zprávám o koních? Píšete si přece jen o hře a o škole. Nebo ne?",
+    st.momKnowsTerka ? "Vzpomeneš si, co jsi slíbila mamce: kdyby se ti cokoli nezdálo, řekneš jí to." : "Palec ti visí nad tlačítkem „Smazat konverzaci“.",
+  ],
+  choices: [
+    { icon: "🗑️", label: "Zprávy smažu. Terka to tak chce.", do: (st) => { st.deletedChat = true; }, next: "c3" },
+    { icon: "💾", label: "Nesmažu je. Proč bych měla?", do: (st) => { st.keptChat = true; }, next: "c3" },
+    { icon: "👩", label: "Ukážu tu zprávu mamce.", do: (st) => { add(st, "rodice", 2); st.momKnowsTerka = true; st.toldParentsTerka = true; }, next: "c3" },
+  ] },
+
+d4t: { pic: "bus", text: (st) => [
+    "Cestou domů je v autobuse ticho. Všichni jsou unavení. Venku se stmívá a v oknech se odráží světla.",
+    "Najednou si vedle tebe někdo sedne. Tomáš. Chvíli koukáte oba z okna a nikdo nic neříká.",
+    st.secretTold
+      ? "„Ta fotka od Stína…“ začne Tomáš a zčervená. „Mně to nevadilo. Jen mě štvalo, že se všichni smáli. Tobě se to stát nemělo.“"
+      : "„Ta fotka od Stína…“ začne Tomáš. „Byla to blbost. Mně přišlo, že ti to sluší i s tou zmrzlinou.“",
+    "Pak vytáhne z kapsy dva bonbony z Techmanie a jeden ti podá. Tohle je dobrý bonbon – od kluka, kterého znáš od první třídy.",
+  ],
+  choices: [
+    { icon: "😊", label: "Usměju se a řeknu: „Díky. Ty jsi fajn.“", do: (st) => { st.tomas = true; }, next: "d5" },
+    { icon: "🙈", label: "Zčervenám a koukám z okna. Nevím, co říct.", do: (st) => { st.tomasShy = true; }, next: "d5" },
+    { icon: "🙄", label: "„Nech mě. Kvůli tobě se mi všichni smáli.“", do: (st) => { st.tomasNo = true; }, next: "d5" },
+  ] },
+
+b7: { pic: "meeting", text: (st) => [
+    "V pátek první hodinu nezačíná paní učitelka Hájková učením. Zavře dveře, sedne si na katedru a dlouho se dívá na třídu.",
+    "„Vím o účtu Stín4B,“ řekne. „Někdo ve třídě ubližuje ostatním. Fotky, posměšky, tajemství. Tohle je šikana a já ji tu nechci.“ Odmlčí se. „Pokud o tom někdo něco ví, může mi to říct. Teď, nebo potom v kabinetu.“",
+    "Ve třídě je takové ticho, že je slyšet hodiny. Nikola si prohlíží nehty. Adéla se dívá z okna. Ema sedí rovně a sleduje tě.",
+    `V zápisníku máš ${Object.keys(st.clues).length === 0 ? "zatím prázdnou stránku" : "zapsané stopy"}. Zatím to ale nejsou důkazy, které by stačily.`,
+  ],
+  choices: [
+    { icon: "📸", label: "Po hodině ukážu paní učitelce, co jsem zjistila, ale jméno zatím neřeknu.", do: (st) => { add(st, "teacher", 2); st.toldTeacherStin = true; }, next: "b8" },
+    { icon: "☝️", label: "Přihlásím se a řeknu: „Je to Bára!“", if: (st) => !st.accusedBara, do: (st) => { st.accusedBara = true; st.bara = -3; }, next: "b8" },
+    { icon: "🤐", label: "Mlčím. Nechci být další, na koho se Stín zaměří.", next: "b8" },
+  ] },
+
+b8: { text: (st) => [
+    st.accusedBara && !st.baraAccusedNoted
+      ? "Bára se rozpláče. „Já to nebyla!“ vzlyká. Celá třída si šeptá. Nikola se spokojeně usmívá. Bára si o přestávce vezme věci a přesedne si k Sofii."
+      : st.toldTeacherStin
+        ? "Paní učitelka si pozorně prohlédne tvůj zápisník. „Jsi bystrá,“ řekne. „Ale buď opatrná. A kdyby se dělo cokoli dalšího, hned za mnou přijď.“"
+        : "Hodina skončí a nikdo nic neřekl. Stín ve skupině napíše: „ahojky 🦩 nikdo nic neví 😂“.",
+    "Večer jsi doma ve svém pokoji. Venku prší. Je ti smutno. Ve škole je teď všechno složité a nevíš, komu věřit.",
+    "Maminka zaklepe na dveře. „Jsi nějaká zamlklá. Děje se něco?“ Sedne si na kraj postele.",
+    "Na stole leží tablet s ikonkou tvé oblíbené hry – Pixelového ostrova. Tam je všechno jednodušší. Tam nikdo nefotí a nesměje se.",
+  ],
+  choices: [
+    { icon: "💬", label: "Svěřím se mamince se vším, co se ve škole děje.", do: (st) => { add(st, "rodice", 2); st.toldMomSchool = true; st.baraAccusedNoted = true; }, next: "c1" },
+    { icon: "🎮", label: "„Nic, jen jsem unavená.“ Pak si zapnu hru.", do: (st) => { st.lonely = true; st.baraAccusedNoted = true; }, next: "c1" },
+  ] },
+
+// ======================= KAPITOLA 3 – PIXELOVÝ OSTROV =======================
+c1: { chapter: "Kapitola 3 · Pixelový ostrov", pic: "game",
+  text: (st) => [
+    st.toldMomSchool
+      ? "Maminka tě dlouho poslouchala a pak řekla: „Jsem na tebe pyšná, že mi to říkáš. V pondělí zavolám paní učitelce.“ Ulevilo se ti. Před spaním si ještě na chvilku zapneš Pixelový ostrov."
+      : "Zalezeš pod deku s tabletem. Pixelový ostrov se načte s veselou melodií. Tvoje farma, tvoji koně, tvoje malá chaloupka u moře.",
+    "Zrovna kartáčuješ svého koně, když ti přijde zpráva. Od hráčky, kterou neznáš.",
+    M("terka", "Terka_11 🐴", "Ahoj! Máš moc hezkou farmu 😍 Taky miluju koně. Posílám ti dárek!"),
+    "Na tvé farmě se objeví <b>zlatý kůň s duhovou hřívou</b>. Ten je strašně vzácný! Ve škole ho nemá nikdo. Ani Nikola.",
+    "Terka má v profilu napsáno: „11 let, Česko, miluju koně a K-pop 💜“.",
+  ],
+  choices: [
+    { icon: "😍", label: "„Páni, díky!“ Začnu si s Terkou psát.", do: (st) => { st.terka = 1; }, next: "c2" },
+    { icon: "❓", label: "„Díky. A odkud jsi?“", do: (st) => { st.terka = 1; st.askedWhere = true; }, next: "c2" },
+    { icon: "🙅‍♀️", label: "„Díky, ale s cizími nepíšu.“ Dárek vrátím.", do: (st) => { st.terka = 0; }, next: "c1b" },
+  ] },
+
+c1b: { text: () => [
+    "Vrátíš zlatého koně. Druhý den večer ale přijde další zpráva.",
+    M("terka", "Terka_11 🐴", "Proč jsi na mě tak zlá? 😢 Já jsem taky jen holka, co nemá kamarádky. Myslela jsem, že ty budeš jiná…"),
+    "Je ti trochu líto. Taky víš, jaké to je, když se s tebou nikdo nebaví. Ale něco ti na tom vadí. Proč se tolik snaží zrovna o tebe?",
+  ],
+  choices: [
+    { icon: "😔", label: "Je mi jí líto. Odepíšu jí.", do: (st) => { st.terka = 1; }, next: "c2" },
+    { icon: "⛔", label: "Zablokuju ji a nahlásím.", do: (st) => { st.blocked = true; st.blockedEarly = true; }, next: "s1" },
+  ] },
+
+c2: { text: (st) => [
+    st.askedWhere
+      ? "Terka odepíše: „Z Plzně, zlatíčko 😊 Upřímně řečeno, jsem moc ráda, že tě mám.“ Zlatíčko? Upřímně řečeno? Takhle přece mluví spíš mamka než jedenáctiletá holka. Divné."
+      : "Terka je úžasná. Každý večer na tebe čeká na ostrově, posílá ti dárky a směje se tvým vtipům.",
+    "Uběhne týden. Píšete si každý den. Terka ví, že máš ráda koně, že tě štve matika a že ve škole je to teď těžké. Vždycky ti řekne přesně to, co potřebuješ slyšet.",
+    M("terka", "Terka_11 🐴", "Ty jsi jediná, kdo mi rozumí 💜 Ve hře se píše blbě. Máš WhatsApp? Pošli mi číslo, budeme si psát normálně!"),
+    "Mamka ti kdysi říkala, že telefonní číslo se nedává lidem, které neznáš. Ale Terka přece není úplně cizí… nebo jo?",
+  ],
+  choices: [
+    { icon: "📱", label: "Pošlu jí svoje číslo.", do: (st) => { st.gaveNumber = true; if (st.askedWhere) clue(st, "dospela"); }, next: "c2b" },
+    { icon: "🙅‍♀️", label: "„Číslo nedávám. Můžeme psát tady.“", do: (st) => { if (st.askedWhere) clue(st, "dospela"); }, next: "c2b" },
+    { icon: "👩", label: "Zeptám se mamky, jestli můžu.", do: (st) => { add(st, "rodice", 1); st.momKnowsTerka = true; if (st.askedWhere) clue(st, "dospela"); }, next: "c2b" },
+  ] },
+
+c3: { text: (st) => [
+    st.momKnowsTerka
+      ? "Mamka se zamračí. „Číslo ne. Ve hře si klidně piš, ale kdyby se ti cokoli nezdálo, hned mi to řekni. Slib mi to.“ Slíbíš."
+      : st.gaveNumber
+        ? "Od té doby ti Terka píše na WhatsApp. Ráno, odpoledne i večer. Někdy i v deset večer, když už máš spát."
+        : "Terka pošle smutného smajlíka. „Dobře… 😢“ Ale druhý den je zase milá.",
+    "Jednoho večera Terka napíše:",
+    M("terka", "Terka_11 🐴", "Mám tajný kód na 1000 diamantů!! 💎 Ale funguje jen přes přihlášení. Pošli mi jméno a heslo na tvůj účet, já ti to tam nahraju a hned se odhlásím. Slibuju 🤞"),
+    "Tisíc diamantů! Za to by sis mohla koupit stáj pro deset koní.",
+  ],
+  choices: [
+    { icon: "🔑", label: "Pošlu jí heslo. Terka je přece kamarádka.", do: (st) => { st.gaveHeslo = true; }, next: "c3b" },
+    { icon: "🙅‍♀️", label: "„Heslo nedávám nikomu.“", do: (st) => { st.terka -= 0; }, next: "c4" },
+    { icon: "👭", label: "Zeptám se Emy nebo Báry, co si o tom myslí.", if: (st) => st.ema >= 2 || st.bara >= 2, do: (st) => { st.askedFriend = true; }, next: "c3f" },
+  ] },
+
+c3f: { text: (st) => [
+    `Druhý den o přestávce to řekneš ${st.ema >= 2 ? "Emě" : "Báře"}. Ukážeš jí zprávy od Terky.`,
+    `${st.ema >= 2 ? "Ema" : "Bára"} se zamračí. „Kód na diamanty přes heslo? To je přece podvod. Můj bratranec takhle přišel o celý účet. A hele – podívej, jak píše. ‚Upřímně řečeno.‘ Která holka v jedenácti píše ‚upřímně řečeno‘?“`,
+    "Zčervenáš. Nějak jsi to celé brala jako samozřejmost. Terka byla tak milá…",
+    `„Dávej si pozor,“ řekne ${st.ema >= 2 ? "Ema" : "Bára"}. „A kdyby chtěla něco divnýho, řekni to doma.“`,
+  ],
+  choices: [
+    { icon: "👍", label: "Heslo nepošlu. Díky, že tě mám.", do: (st) => { clue(st, "dospela"); if (st.ema >= 2) add(st, "ema", 1); else add(st, "bara", 1); }, next: "c4" },
+  ] },
+
+c3b: { text: () => [
+    "Ráno se chceš přihlásit do hry. „Špatné heslo.“ Zkusíš to znovu. „Špatné heslo.“",
+    "Odpoledne ti začnou chodit zprávy od spolužaček. „Proč mi píšeš takový hnusný věci?!“ Někdo z tvého herního účtu rozeslal všem tvým kamarádkám ve hře ošklivé zprávy. A tvůj zlatý kůň, celá farma i stáj jsou pryč.",
+    M("terka", "Terka_11 🐴", "To jsem nebyla já!! 😱 Asi tě hacknul nějakej hacker. Ale neboj, já ti pomůžu. Jen to neříkej rodičům, zakázali by ti hrát a už bychom se neviděly 💜"),
+    "Sedíš na posteli a třese se ti brada.",
+  ],
+  choices: [
+    { icon: "👨", label: "Řeknu to tátovi. Všechno.", do: (st) => { add(st, "rodice", 2); st.dadKnowsAccount = true; st.momKnowsTerka = true; }, next: "c3c" },
+    { icon: "🤫", label: "Neřeknu nikomu. Terka mi pomůže.", do: (st) => { st.accountStolen = true; st.secretTerka = true; }, next: "c4" },
+  ] },
+
+c3c: { text: () => [
+    "Táta si všechno přečte. Je zticha a jen dýchá. Pak tě obejme. „Nebudu se zlobit. Dobře, žes přišla.“",
+    "Spolu napíšete podpoře hry. Účet za dva dny vrátí, ale farma je pryč. Všem kamarádkám napíšeš, že ty zprávy jsi neposílala ty.",
+    "„A ta Terka,“ řekne táta pomalu, „ta mi vůbec nesedí. Když ti zase napíše, ukážeš mi to, jo?“",
+    "Kývneš. Na Terčiny zprávy už se díváš jinak.",
+  ],
+  choices: [{ icon: "▶️", label: "Pokračovat", next: "c4" }] },
+
+c4: { pic: "phone", text: (st) => [
+    "Pár dní je klid. Pak ti Terka večer napíše něco, z čeho ti přeběhne mráz po zádech.",
+    M("terka", "Terka_11 🐴", "Hele, ty chodíš do 4.B, že jo? 😊 A máš takovou hezkou modrou bundu. Moc ti sluší!"),
+    "To jsi jí nikdy neřekla! Ani do jaké chodíš třídy, ani jakou máš bundu.",
+    "Pak ti to dojde. Fotka. Ta fotka z výletu, kterou Stín poslal do třídní skupiny. Modrá bunda, za tebou cedule s názvem školy. Fotka se mezitím rozšířila všude. Kdokoli ji mohl vidět. I někdo cizí.",
+    "„Odkud to víš?“ chceš napsat. Prsty se ti trochu třesou.",
+  ],
+  choices: [
+    { icon: "❓", label: "Zeptám se Terky, odkud to ví.", do: (st) => { clue(st, "bunda"); st.askedTerka = true; }, next: "c5" },
+    { icon: "⛔", label: "Hned ji zablokuju a řeknu to doma.", do: (st) => { clue(st, "bunda"); st.blocked = true; add(st, "rodice", 2); st.toldParentsTerka = true; }, next: "s1" },
+    { icon: "👭", label: "Ukážu to zítra Emě a Báře.", if: (st) => st.ema >= 2 || st.bara >= 2, do: (st) => { clue(st, "bunda"); st.friendsKnowTerka = true; }, next: "c5" },
+  ] },
+
+c5: { pic: "camera", text: (st) => [
+    st.askedTerka
+      ? "Terka odepíše: „Hádala jsem 😅 Já jsem prostě jasnovidka!“ A hned přidá: „Hele, nevolaly bychom si? Chci tě konečně vidět!“"
+      : st.friendsKnowTerka
+        ? "Ema a Bára si zprávu přečtou dvakrát. „Tohle je fakt divný,“ řekne Bára. „Slib nám, že s ní nebudeš nic dělat sama.“ Slíbíš. Ten večer Terka napíše znovu: „Nevolaly bychom si? Chci tě konečně vidět!“"
+        : "",
+    "Pípne příchozí videohovor. Na obrazovce je jen černý čtverec a nápis „Terka_11 – kamera vypnutá“.",
+    M("terka", "Terka_11 🐴", "Moje kamera je rozbitá 🙈 ale tvoje funguje, ne? Zapni ji! Ukaž mi svůj pokoj a jak vypadáš!"),
+    "Uvědomíš si, že Terku jsi ještě nikdy neviděla. Ani na fotce. Ani na kameře. Nikdy.",
+  ].filter(Boolean),
+  choices: [
+    { icon: "📷", label: "Zapnu kameru. Co se může stát?", do: (st) => { st.camOn = true; clue(st, "kamera"); }, next: "c5b" },
+    { icon: "🚫", label: "„Bez tvojí kamery ne.“ Hovor odmítnu.", do: (st) => { clue(st, "kamera"); }, next: "c6" },
+    { icon: "👩", label: "„Zavolám ti, jen když bude u mě mamka.“", do: (st) => { clue(st, "kamera"); st.terkaTestMom = true; }, next: "c6" },
+  ] },
+
+c5b: { text: () => [
+    "Zapneš kameru. Na obrazovce vidíš sama sebe, za tebou plakáty s koňmi. Terka nic neříká. Jen píše do chatu.",
+    M("terka", "Terka_11 🐴", "Jsi krásná 😍 Ukaž mi okno, co je venku za výhled? A otoč se, ať vidím celej pokoj."),
+    "Ukazuješ… a najednou ti je hrozně nepříjemně. Proč ji zajímá výhled z okna? Proč nemluví? Proč chce vidět všechno, ale sama neukáže nic?",
+    "Rychle hovor ukončíš. Srdce ti buší. Je ti, jako by tě v pokoji někdo pozoroval.",
+  ],
+  choices: [{ icon: "▶️", label: "Pokračovat", next: "c6" }] },
+
+c6: { pic: "secret", text: (st) => [
+    st.terkaTestMom
+      ? "Terka odepíše až za dlouho. „Mamka? 😕 Ne, dospělí by to nepochopili. To je přece naše věc.“ Zajímavé. Proč jí tolik vadí, aby u toho byla mamka?"
+      : "Další den je Terka zase milá, jako by se nic nestalo.",
+    M("terka", "Terka_11 🐴", "Jsi moje nejlepší kamarádka na celým světě 💜 Ale slib mi jednu věc. O mně nikomu neříkej. Ani mamce. Dospělí to nechápou a zakázali by nám to. Bude to naše tajemství, jo? 🤫"),
+    "Vzpomeneš si, co říkala jednou paní učitelka: Jsou dobrá tajemství – třeba dárek k narozeninám pro mamku. Ta jsou veselá a jednou se prozradí. A jsou špatná tajemství. Ta tě tíží v břiše. A u těch tě někdo nutí, abys je nikdy nikomu neřekla.",
+    "Které tajemství je tohle?",
+  ],
+  choices: [
+    { icon: "🤞", label: "Slíbím Terce, že to nikomu neřeknu.", do: (st) => { st.secretTerka = true; }, next: "c7" },
+    { icon: "🗣️", label: "Tohle je špatné tajemství. Řeknu to rodičům.", do: (st) => { add(st, "rodice", 2); st.toldParentsTerka = true; }, next: "c7" },
+    { icon: "👭", label: "Řeknu to Emě a Báře a zeptám se, co mám dělat.", if: (st) => st.ema >= 2 || st.bara >= 2, do: (st) => { st.friendsKnowTerka = true; }, next: "c6f" },
+  ] },
+
+c6f: { text: (st) => [
+    "Druhý den o přestávce sedíte ve třech na lavičce za školou. Ukážeš jim všechno: zlatého koně, bundu, rozbitou kameru, tajemství.",
+    "Bára mlčí. Ema se kouše do rtu. Pak řekne: „Moje teta pracuje na policii v Ostravě. Říkala, že přesně takhle to dělají dospělí, co se vydávají za děti. Nejdřív dárky. Pak tajemství. Pak schůzka.“",
+    "Projede tebou zima. „Ale Terka je holka…“ zašeptáš. „Viděla jsi ji někdy?“ zeptá se Ema tiše.",
+    "Neviděla.",
+  ],
+  choices: [
+    { icon: "🏠", label: "Dneska večer to řeknu doma. Všechno.", do: (st) => { add(st, "rodice", 2); st.toldParentsTerka = true; add(st, "ema", 1); }, next: "c7" },
+    { icon: "😟", label: "Ještě počkám. Možná se mýlí.", do: (st) => { st.secretTerka = true; }, next: "c7" },
+  ] },
+
+c7: { pic: "mall", text: (st) => (st.toldParentsTerka || st.dadKnowsAccount) ? [
+    "Táta si přečte všechny zprávy od Terky. Pak zvedne telefon a dlouho mluví s někým z policie. Když domluví, sedne si k tobě.",
+    "„Udělala jsi to nejlepší, co jsi mohla,“ řekne. „Ten člověk není holka. Policie ho hledá už delší dobu. Teď nám pomůžeš.“",
+    "Ten večer přijde od Terky zpráva:",
+    M("terka", "Terka_11 🐴", "Mám super zprávu!! 😍 Ve čtvrtek jsem v Plzni v obchoďáku. Sejdeme se ve 12 u fontány? Přijď sama, ať je to jen naše 💜"),
+    "Ve čtvrtek jede vaše třída na výlet do Plzně. Do Techmanie a pak na oběd do obchoďáku. Jak to Terka mohla vědět? Táta se zamračí. „Napiš jí, že přijdeš. Zbytek necháme na policii. A ty budeš celou dobu u paní učitelky.“",
+  ] : [
+    "Uběhne pár dní. Terka je čím dál milejší a ty se těšíš na každou její zprávu.",
+    M("terka", "Terka_11 🐴", "Mám super zprávu!! 😍 Ve čtvrtek jsem v Plzni v obchoďáku. Sejdeme se ve 12 u fontány? Přijď sama, ať je to jen naše 💜 Nikomu to neříkej!"),
+    "Ve čtvrtek jede vaše třída na výlet do Plzně. Do Techmanie a pak na oběd do obchoďáku. Jak to Terka mohla vědět? Ve skupině se o výletu psalo… a ve skupině je i Stín.",
+    "Konečně bys Terku viděla. Ale „přijď sama“ ti zní v hlavě jako ozvěna.",
+  ],
+  choices: [
+    { icon: "👮", label: "Udělám, co řekl táta a policie.", if: (st) => st.toldParentsTerka || st.dadKnowsAccount, do: (st) => { st.policePlan = true; }, next: "d1" },
+    { icon: "💜", label: "„Přijdu! Sama.“", if: (st) => !(st.toldParentsTerka || st.dadKnowsAccount), do: (st) => { st.meetAlone = true; }, next: "d1" },
+    { icon: "⛔", label: "Odmítnu a Terku zablokuju.", if: (st) => !(st.toldParentsTerka || st.dadKnowsAccount), do: (st) => { st.blocked = true; }, next: "d1" },
+    { icon: "📲", label: "Napíšu „Ano“, ale hned to řeknu tátovi.", if: (st) => !(st.toldParentsTerka || st.dadKnowsAccount), do: (st) => { st.policePlan = true; add(st, "rodice", 2); st.toldParentsTerka = true; }, next: "d1" },
+  ] },
+
+// ---- safe side path (blocked early) ----
+s1: { text: (st) => [
+    "Zablokuješ Terku a klikneš na „Nahlásit hráče“. Hra ti poděkuje a napíše, že to prověří.",
+    st.toldParentsTerka
+      ? "Večer to řekneš mamce i tátovi. Táta si všechno přečte a zvážní. „Dobře, žes to udělala. Tohle nebyla holka. Nahlásíme to i na policii.“"
+      : "Chvíli o tom přemýšlíš. Měla bys to někomu říct? Nic se přece nestalo… Ale co kdyby Terka psala i jiným holkám?",
+    "Druhý den ve hře najdeš zprávu od nového účtu: „Terka_11b“. „Proč jsi mě zablokovala? 😢“ Tentokrát už víš, co dělat. Zablokuješ i tenhle.",
+  ],
+  choices: [
+    { icon: "🗣️", label: "Řeknu to rodičům a paní učitelce, ať varují i ostatní.", if: (st) => !st.toldParentsTerka, do: (st) => { add(st, "rodice", 2); st.toldParentsTerka = true; st.warnedClass = true; }, next: "s2" },
+    { icon: "📢", label: "Navrhnu paní učitelce, ať o tom mluví s celou třídou.", if: (st) => st.toldParentsTerka, do: (st) => { st.warnedClass = true; add(st, "teacher", 1); }, next: "s2" },
+    { icon: "🤷‍♀️", label: "Nikomu nic. Vyřešila jsem to.", if: (st) => !st.toldParentsTerka, next: "s2" },
+  ] },
+
+s2: { text: (st) => [
+    st.warnedClass
+      ? "Paní učitelka udělá hodinu o bezpečí na internetu. Ukáže se, že Terka psala i Sofii a jedné holce z 5.A! Sofie na tebe po hodině kouká jinak než dřív. „Díky,“ řekne potichu."
+      : "Pár dní je klid. Pixelový ostrov hraješ dál, ale s cizími už nepíšeš.",
+    st.ema >= 2
+      ? "V pátek se tě Ema zeptá, jestli by sis s ní nezahrála Pixelový ostrov. Prý tam taky má farmu, ale nikoho tam nezná."
+      : "V pátek si všimneš, že Ema si o přestávce kreslí koně z Pixelového ostrova.",
+  ],
+  choices: [
+    { icon: "🐴", label: "Pozvu Emu na svůj ostrov a postavíme spolu stáj.", do: (st) => { add(st, "ema", 2); }, next: "d1" },
+    { icon: "🛡️", label: "Ukážu Emě, jak se blokuje a nahlašuje.", do: (st) => { add(st, "ema", 1); st.taughtEma = true; }, next: "d1" },
+  ] },
+
+// ======================= KAPITOLA 4 – DEN VÝLETU =======================
+d1: { chapter: "Kapitola 4 · Den výletu", pic: "bus",
+  text: (st) => [
+    "Čtvrtek. Před školou stojí žlutý autobus a paní učitelka Hájková počítá děti jako kuřátka. „Dvacet tři, dvacet čtyři… kde je Kuba? Aha, tady.“",
+    st.policePlan
+      ? "V kapse máš mobil a v hlavě tátova slova: Celou dobu u paní učitelky. Táta jí ráno všechno vysvětlil. Paní učitelka na tebe mrkne. Ví to."
+      : st.meetAlone
+        ? "V kapse máš mobil a v hlavě jen jedno: ve 12 u fontány. Nikdo o tom neví. Mělo by tě to těšit, ale v břiše máš kámen."
+        : "Těšíš se. Techmania je prý super a v obchoďáku si koupíte zmrzlinu.",
+    "Nastupuješ do autobusu a hledáš místo.",
+    st.ema >= 2 ? "Ema mává z prostřední řady: „Tady! Držela jsem ti místo!“" : "Ema sedí sama vzadu u okna.",
+    st.accusedBara ? "Bára sedí se Sofií a dívá se jinam." : "Bára sedí vepředu a ukazuje vedle sebe.",
+    st.nikolaParty ? "Nikola vzadu volá: „Pojď k nám, ty!“" : "",
+  ].filter(Boolean),
+  choices: [
+    { icon: "🙂", label: "Sednu si k Emě.", do: (st) => { add(st, "ema", 1); st.busWith = "ema"; }, next: "d2" },
+    { icon: "👭", label: "Sednu si k Báře.", if: (st) => !st.accusedBara, do: (st) => { add(st, "bara", 1); st.busWith = "bara"; }, next: "d2" },
+    { icon: "😢", label: "Zkusím se Báře omluvit a sednout si k ní.", if: (st) => st.accusedBara, do: (st) => { st.triedSorryBara = true; st.busWith = "alone"; }, next: "d2" },
+    { icon: "👑", label: "Jdu dozadu k Nikole.", if: (st) => st.nikolaParty, do: (st) => { st.busWith = "nikola"; }, next: "d2" },
+  ] },
+
+d2: { text: (st) => [
+    st.triedSorryBara
+      ? "Bára jen zavrtí hlavou. „Teď ne.“ Sedneš si tedy sama. Ale všimneš si, že se za chvíli otočí a podívá se na tebe. Možná ještě není všechno ztracené."
+      : st.busWith === "nikola"
+        ? "Vzadu sedí Nikola, Sofie a Adéla. Nikola posílá Adélu pro žvýkačky a zase zpátky, jako by byla její služka."
+        : "Autobus se rozjede. Za oknem ubíhají pole a vesnice.",
+    "Kousek před Plzní ti cinkne mobil. Všem ve třídě cinkne mobil najednou.",
+    M("stin", "Stín4B 🦩", "ahojky z autobusu 🦩 by jsme měli někoho nechat v Techmanii 😂 hádejte koho"),
+    "Stín je tady. V autobuse. S vámi. Někdo z těch dvaceti čtyř dětí to právě napsal.",
+  ],
+  choices: [
+    { icon: "👀", label: "Rychle se rozhlédnu, kdo zrovna drží mobil a píše.", do: (st) => { clue(st, "bus"); st.sawBus = true; }, next: "d2b" },
+    { icon: "✍️", label: "Odepíšu Stínovi: „Vím, kdo jsi.“", do: (st) => { st.bluffed = true; }, next: "d2b" },
+    { icon: "🙄", label: "Nevšímám si toho a koukám z okna.", next: "d2b" },
+  ] },
+
+d2b: { text: (st) => [
+    st.sawBus
+      ? "Otočíš se. Většina dětí se dívá na mobil a směje se. Ale jen jedna osoba má mobil zrovna v ruce s otevřenou klávesnicí – a rychle ho zamkne a schová pod mikinu. Adéla. Na jejím batohu visí plameňák. Chybí mu peříčko."
+      : st.bluffed
+        ? "Chvíli se nic neděje. Pak se Stín ze skupiny odhlásí. Vzadu v autobuse si někdo nahlas vydechne. Otočíš se – ale vidíš jen spoustu hlav."
+        : "Kluci vepředu začnou hádat, koho Stín myslí. Ema se schoulí na sedadle. Myslí si, že je to o ní.",
+    "V Techmanii je to úžasné. Zkoušíte si obří bublinu, kolo na laně a místnost, kde se točí hlava. Na chvíli zapomeneš na všechno.",
+    "Pak jdeš na záchod a zaslechneš z vedlejší chodby pláč. U okna stojí Adéla. Před ní je Nikola.",
+    "„Jsi úplná nula, Adélo,“ říká Nikola. „Bez nás bys neměla nikoho. Tak dělej, co ti řeknu.“ Pak se otočí a odejde. Adéla se sveze po zdi na zem a schová hlavu do kolen.",
+  ],
+  choices: [
+    { icon: "🫂", label: "Sednu si k Adéle a zeptám se, jestli je v pořádku.", do: (st) => { st.adelaTalk = true; }, next: "d3" },
+    { icon: "😠", label: "Doběhnu Nikolu: „Nech ji být!“", do: (st) => { st.confrontedNikola = true; st.nikolaEnemy = true; }, next: "d3" },
+    { icon: "🚶‍♀️", label: "Nechám to být. Není to moje věc.", next: "d3" },
+  ] },
+
+d3: { text: (st) => [
+    st.adelaTalk
+      ? "Sedneš si vedle Adély na studenou zem. Dlouho nic neříká. Pak zašeptá: „Ty bys to nepochopila. Kdybych nedělala, co chce Nikola, byla bych na řadě já. Jako Ema. Jako… ty.“ Podívá se na tebe zvláštně, jako by se chtěla omluvit. Pak vstane a odejde."
+      : st.confrontedNikola
+        ? "Nikola se zastaví a změří si tě od hlavy k patě. „Starej se o sebe,“ odsekne. Ale všimneš si, že ji to zaskočilo. Asi jí ještě nikdo nikdy neodporoval. Adéla tě sleduje z chodby s otevřenou pusou."
+        : "Vrátíš se ke třídě. Ještě dlouho ale myslíš na Adélu schoulenou u zdi.",
+    "V půl dvanácté dojede autobus k obchoďáku. Paní učitelka vede třídu do jídelní zóny. „Máte půl hodiny na oběd. Nikdo se nevzdaluje! Sraz tady ve dvanáct třicet.“",
+    "Z jídelní zóny je vidět na velkou fontánu uprostřed obchoďáku. Hodiny nad ní ukazují 11:52.",
+    st.meetAlone
+      ? "U fontány zatím nikdo není. Mobil ti zavibruje. Terka: „Už jsem tu 💜 Čekám. Nezapomeň – sama!“"
+      : st.policePlan
+        ? "Všimneš si, že u fontány sedí na lavičce pán v obyčejné bundě a čte noviny. A u obchodu s botami další. Paní učitelka ti stiskne rameno. „Zůstaň u mě.“"
+        : "Dáš si s ostatními hranolky a bavíte se o Techmanii.",
+  ],
+  choices: [
+    { icon: "⛲", label: "Nenápadně se vytratím a jdu k fontáně.", if: (st) => st.meetAlone, do: (st) => { st.wentAlone = true; }, next: "d4danger" },
+    { icon: "👩‍🏫", label: "Rozmyslím si to. Řeknu to paní učitelce.", if: (st) => st.meetAlone, do: (st) => { st.toldTeacherMeet = true; st.meetAlone = false; add(st, "teacher", 2); }, next: "d4teacher" },
+    { icon: "👭", label: "Řeknu to Emě a Báře a požádám je o pomoc.", if: (st) => st.meetAlone && (st.ema >= 2 || st.bara >= 2), do: (st) => { st.friendsSaved = true; st.meetAlone = false; }, next: "d4teacher" },
+    { icon: "🪑", label: "Zůstanu u paní učitelky, jak řekl táta.", if: (st) => st.policePlan, next: "d4police" },
+    { icon: "👀", label: "Půjdu se k fontáně jen trochu podívat.", if: (st) => st.policePlan,
+      bad: { face: "🛑", text: ["Paní učitelka tě chytí za ruku.", "„Ne. Tohle je práce pro policii.“"], lesson: "Když dospělí řeknou „zůstaň u mě“, zůstaň." } },
+    { icon: "🍟", label: "Najím se s ostatními.", if: (st) => !st.meetAlone && !st.policePlan, next: "d4t" },
+  ] },
+
+d4danger: { pic: "danger", text: () => [
+    "Proklouzneš mezi stoly a jdeš k fontáně. Žádná holka tu není. Jen pán, asi stejně starý jako tvůj táta. Má na sobě tmavou bundu a v ruce plyšového zlatého koně s duhovou hřívou.",
+    "„Ahoj,“ usměje se. „Ty musíš být ta s modrou bundou. Terka tu nemohla přijít, rozbolelo ji bříško. Já jsem její táta. Pojď, auto mám v garážích, odvezu tě za ní. Je to kousek.“",
+    "Natáhne k tobě ruku. Jeho úsměv je stejný jako zprávy od Terky – sladký. Až moc sladký. A ten zlatý kůň… Terka ti přece toho koně poslala ve hře. Ten pán o něm ví všechno.",
+    "Žádná Terka neexistuje. Celou dobu jsi psala s ním.",
+  ],
+  choices: [
+    { icon: "📣", label: "Couvnu a z plných plic křičím: „Pomoc! Neznám ho!“ a utíkám ke třídě.", do: (st) => { st.escaped = true; }, next: "d4rescue" },
+    { icon: "🚗", label: "Půjdu s ním. Terka mě přece čeká.",
+      bad: { face: "😱", text: ["Ne! Žádná Terka není.", "Ten pán celou dobu lhal."], lesson: "S cizím člověkem nikdy nikam nechoď. Křič a utíkej k lidem!" } },
+    { icon: "🤐", label: "Stojím a nevím, co dělat.",
+      bad: { face: "😨", text: ["Pán udělá krok k tobě a chytí tě za rukáv…"], lesson: "Nečekej! Hned křič a utíkej k lidem." } },
+  ] },
+
+d4rescue: { pic: "police", text: () => [
+    "Křičíš tak, že se otočí celý obchoďák. Pán pustí plyšového koně a rychle odchází k východu. Ochranka u dveří se za ním rozběhne.",
+    "Paní učitelka přiběhne a pevně tě obejme. Třeseš se jako list. Za dvacet minut je u fontány policie. Pána chytili v garážích, když nastupoval do auta.",
+    "Policistka si k tobě dřepne. „Bylas strašně statečná, že jsi křičela a utekla,“ řekne. „Ale musím ti říct pravdu. Kdybys šla s ním, mohlo to dopadnout moc zle. Psal stejně i dalším holkám.“",
+    "Táta přijede za hodinu. Celou cestu domů mlčí a drží tě za ruku. Doma se poprvé rozpláče on.",
+  ],
+  choices: [{ icon: "▶️", label: "Pokračovat", do: (st) => { st.scare = true; }, next: "d5" }] },
+
+d4teacher: { pic: "police", text: (st) => [
+    st.friendsSaved
+      ? "Ema a Bára na nic nečekají. „Hned jdeme za paní učitelkou,“ řekne Bára a vezme tě za ruku. Paní učitelka si přečte zprávy a zbledne."
+      : "Přijdeš k paní učitelce a ukážeš jí mobil. Přečte si zprávy a zbledne.",
+    "„Zůstaň tady. Nehni se ode mě,“ řekne a volá policii. Zatímco telefonuje, díváš se k fontáně. Stojí tam pán v tmavé bundě s plyšovým zlatým koněm v ruce. Rozhlíží se.",
+    "Žádná holka. Žádná Terka. Celou dobu jsi psala s ním.",
+    "Za deset minut ho dva policisté odvádějí. Plyšový kůň zůstane ležet na zemi u fontány. Policistka ti pak řekne: „Udělala jsi to nejlepší, co šlo. Na poslední chvíli – ale udělala.“",
+  ],
+  choices: [{ icon: "▶️", label: "Pokračovat", do: (st) => { st.terkaCaught = true; }, next: "d4t" }] },
+
+d4police: { pic: "police", text: () => [
+    "Sedíš u paní učitelky a jíš hranolky, které ti vůbec nechutnají. Ve 12:00 přijde k fontáně pán v tmavé bundě. V ruce drží plyšového zlatého koně s duhovou hřívou. Rozhlíží se.",
+    "Pán s novinami vstane. Pán od obchodu s botami taky. Během pár vteřin má muž v bundě ruce za zády. Celé to vypadá jako ve filmu, jen tišeji.",
+    "Pozdě odpoledne ti policistka řekne, že ten muž psal jako „Terka“ ještě dalším sedmi holkám. „Díky tobě už nikomu nenapíše,“ usměje se. „Jsi hrdinka.“",
+    "Táta tě večer obejme tak, že ti zapraskají kosti.",
+  ],
+  choices: [{ icon: "▶️", label: "Pokračovat", do: (st) => { st.terkaCaught = true; }, next: "d4t" }] },
+
+d5: { pic: "meeting", text: (st) => [
+    "V pátek je ve třídě zvláštní nálada. O tom, co se stalo v obchoďáku, se šušká po celé škole.",
+    "Paní učitelka Hájková zavře dveře. „Ještě jedna věc nám zbývá,“ řekne. „Stín.“ Rozhlédne se po třídě. „Pokud někdo ví, kdo to je, teď je ta chvíle.“",
+    `Otevřeš zápisník. Máš v něm ${stinClueCount(st)} ${stinClueCount(st) === 1 ? "stopu" : stinClueCount(st) >= 2 && stinClueCount(st) <= 4 ? "stopy" : "stop"}, které vedou ke Stínovi.${st.clues.nikola ? " A taky Nikolino tvrzení o Báře." : ""}`,
+    "Nikola se tváří znuděně. Adéla má sklopenou hlavu a bílé klouby, jak svírá okraj lavice. Bára se na tebe dívá. Ema taky.",
+  ],
+  choices: [
+    { icon: "🦩", label: "„Myslím, že Stín je Adéla.“ A ukážu důkazy.", do: (st) => { st.accused = "adela"; }, next: "d6" },
+    { icon: "👭", label: "„Je to Bára.“", if: (st) => !st.accusedBara, do: (st) => { st.accused = "bara"; st.accusedBara = true; st.bara = -3; }, next: "d6" },
+    { icon: "👑", label: "„Je to Nikola.“", do: (st) => { st.accused = "nikola"; }, next: "d6" },
+    { icon: "🫂", label: "Nic neřeknu, ale po hodině si promluvím s Adélou sama.", if: (st) => st.adelaTalk, do: (st) => { st.accused = "adelaPrivate"; }, next: "d6" },
+    { icon: "🤐", label: "Mlčím.", do: (st) => { st.accused = "none"; }, next: "d6" },
+  ] },
+
+d6: { text: (st) => {
+    const n = stinClueCount(st);
+    if (st.accused === "adela" && n >= 2) { st.stinSolved = true; return [
+      "Vstaneš. Kolena se ti třesou, ale hlas máš pevný. Vyjmenuješ stopy: " + [st.clues.cas && "omluvenka z tělocviku v 10:17", st.clues.bysme && "„ahojky“ a „by jsme“ v pozvánce na narozeniny", st.clues.pero && "peříčko z plameňáka v šatně", st.clues.bus && "mobil v autobuse"].filter(Boolean).join(", ") + ".",
+      "Ve třídě je hrobové ticho. Pak se Adéla rozpláče. „Ano… byla jsem to já,“ vzlyká. „Ale Nikola mi říkala, co mám psát! Říkala, že když to neudělám, vyhodí mě z party a začne se smát mně!“",
+      "Všichni se otočí k Nikole. Ta zčervená až po uši. „To není pravda!“ vykřikne. Ale nikdo jí nevěří. Sofie se od ní pomalu odsune.",
+      "Paní učitelka si vezme Adélu i Nikolu do kabinetu. Celá třída se dívá na tebe. Tomáš ti ukáže palec nahoru.",
+    ]; }
+    if (st.accused === "adelaPrivate") { st.stinSolved = true; return [
+      "Po hodině najdeš Adélu na lavičce za školou. Sedneš si vedle ní. „Adélo, vím, že jsi to byla ty. A vím taky, proč.“",
+      "Adéla dlouho mlčí. Pak se jí rozklepe brada. „Nikola mi to nakázala. Já jsem nechtěla. Bála jsem se, že budu další.“ Pláče a ty ji obejmeš, i když ti ublížila.",
+      "„Pojď,“ řekneš. „Půjdeme za paní učitelkou spolu.“",
+      "Adéla všechno přizná. A poprvé řekne nahlas i to, jak se k ní Nikola celé měsíce chovala. Paní učitelka pak zavolá rodiče obou holek.",
+    ]; }
+    if (st.accused === "adela") return [
+      "Vstaneš a řekneš, že je to Adéla. Paní učitelka se zeptá: „Máš důkazy?“ Máš jich ale málo. Adéla vykřikne: „To není pravda! Nemáš nic!“",
+      "Nikola se nahlas zasměje. „Vidíte? Vymýšlí si.“ Třída si šeptá. Bez důkazů ti nikdo nevěří.",
+      "Paní učitelka řekne, že to bude dál řešit sama. Ten den se Stín odmlčí. Ale tajemství zůstává nevyřešené.",
+    ];
+    if (st.accused === "bara") return [
+      "„Je to Bára,“ řekneš. Bára vyskočí ze židle. „Ty mi to fakt myslíš vážně?!“ Rozběhne se ze třídy a práskne dveřmi.",
+      "O týden později udělá Stín chybu. Pošle zprávu z mobilu, který Adéla zapomněla odemčený na lavici, a celá třída to uvidí. Stínem byla Adéla. Na příkaz Nikoly.",
+      "Bára byla celou dobu nevinná. Omlouváš se jí znovu a znovu. Ale něco mezi vámi prasklo.",
+    ];
+    if (st.accused === "nikola") return [
+      "„Je to Nikola!“ Nikola vyskočí. „Ukaž mi jedinej důkaz!“ Nemáš ho. Nikola totiž nikdy nic nenapsala sama.",
+      "Paní učitelka obě uklidní. Pravda nakonec vyjde najevo o dva týdny později: Stínem byla Adéla. Nikola jí ale opravdu říkala, co psát.",
+      "Měla jsi pravdu jen napůl. Kdo psal, jsi neodhalila.",
+    ];
+    return [
+      "Mlčíš. Nikdo jiný taky nic neřekne. Paní učitelka si povzdechne.",
+      "Stín se na pár týdnů odmlčí. Pak začne znovu. Až v pololetí se díky mamce jednoho spolužáka zjistí, že Stínem byla Adéla, kterou k tomu nutila Nikola.",
+      "Celou dobu jsi v zápisníku měla stopy. Ale nikdy jsi je nepoužila.",
+    ];
+  },
+  choices: [
+    { icon: "🤝", label: "Navrhnu, aby se Adéla všem omluvila a dostala druhou šanci.", if: (st) => st.stinSolved, do: (st) => { st.forgave = true; }, next: "end" },
+    { icon: "⚖️", label: "Ať paní učitelka řeší hlavně Nikolu. Ta za tím stála.", if: (st) => st.stinSolved, do: (st) => { st.focusNikola = true; }, next: "end" },
+    { icon: "😤", label: "Ať je Adéla potrestaná a vyhozená ze skupiny.", if: (st) => st.stinSolved, do: (st) => { st.revenge = true; }, next: "end" },
+    { icon: "▶️", label: "Pokračovat", if: (st) => !st.stinSolved, next: "end" },
+  ] },
+};
+
+// =====================================================================
+// ENDINGS
+// =====================================================================
+const ENDINGS = {
+  detektiv: { title: "🏆 Detektivka 4.B", pic: "home" },
+  dobry:    { title: "⭐ Dobrý konec", pic: "home" },
+  ofous:    { title: "🚨 O fous", pic: "police" },
+  ucet:     { title: "🔒 Ukradený účet", pic: "phone" },
+  horko:    { title: "🌧️ Hořkosladký konec", pic: "crying" },
+  sama:     { title: "🫥 Sama", pic: "secret" },
+};
+
+function pickEnding(st) {
+  const terkaSafe = st.blocked || st.terkaCaught || st.policePlan;
+  if (st.scare) return "ofous";
+  if (st.ema <= 0 && st.bara <= 0 && st.rodice <= 0) return "sama";
+  if (st.accusedBara) return "horko";
+  if (st.accountStolen && !st.dadKnowsAccount) return "ucet";
+  if (st.stinSolved && terkaSafe && st.ema >= 2) return "detektiv";
+  return "dobry";
+}
+
+function endingText(id, st) {
+  const main = {
+    detektiv: [
+      "O měsíc později je ve 4.B úplně jiná nálada. Stín je pryč a Nikola už nemá žádnou partu.",
+      "Odhalila jsi Stína, nenechala ses napálit od falešné Terky a nebála ses zastat Emy, když to bylo nejtěžší. Paní učitelka tě před celou třídou pochválila a táta ti doma upekl dort ve tvaru lupy.",
+      "Jsi skutečná detektivka. A hlavně dobrá kamarádka.",
+    ],
+    dobry: [
+      "Všechno se nakonec vyřešilo, i když ne úplně tak, jak jsi chtěla.",
+      "Ve chvílích, kdy šlo do tuhého, jsi udělala dost správných rozhodnutí a nebála ses říct o pomoc dospělým. Některé stopy ti ale unikly.",
+      "Zkus to znovu. Možná příště odhalíš všechno.",
+    ],
+    ofous: [
+      "Dopadlo to dobře. Ale opravdu jen o fous.",
+      "Když přišla poslední chvíle, zachovala ses statečně: křičela jsi a utekla k lidem. Na schůzku s někým z internetu jsi ale šla sama a nikomu to neřekla. Policistka měla pravdu – mohlo to skončit úplně jinak.",
+      "Ještě dlouho se budeš v noci budit. Ale už víš: špatná tajemství se říkají. Vždycky.",
+    ],
+    ucet: [
+      "Svůj účet už nikdy nedostaneš zpátky. Zlatý kůň, farma, stáj – všechno je pryč.",
+      "Horší ale je, že kamarádky ze hry ti nevěří. Ty ošklivé zprávy přece přišly z tvého účtu. A Terka? Ta se jednoho dne prostě ztratila. Nikdy se nedozvíš, kdo to doopravdy byl.",
+      "Heslo patří jen tobě. A když se stane něco špatného, je správné říct to doma – i když se bojíš.",
+    ],
+    horko: [
+      "Pravda o Stínovi nakonec vyšla najevo. Ale pozdě.",
+      "Bára byla celou dobu nevinná a ty jsi ji obvinila před ostatními. Omluva přišla, ale vaše kamarádství už nikdy nebude stejné. Teď sedí s jinou holkou.",
+      "Obvinit někoho bez důkazů je snadné. Vzít to zpátky už tak snadné není.",
+    ],
+    sama: [
+      "Pololetí. Sedíš sama v lavici a díváš se z okna.",
+      "Nikdy jsi nikomu nic neřekla. Ani mamce, ani paní učitelce, ani kamarádkám. Nezastala ses Emy a nikoho jsi nepustila blíž. Stín se nakonec prozradil sám, ale ve třídě je pořád smutno.",
+      "Ještě není pozdě. Zkus to znovu a tentokrát se neboj ozvat.",
+    ],
+  }[id];
+
+  const others = [];
+  others.push(st.ema >= 3 ? "💛 <b>Ema</b> je tvoje nejlepší kamarádka. Každou sobotu chodíš k morčatům."
+    : st.ema >= 1 ? "💛 <b>Ema</b> se ve třídě zabydlela. Jste kamarádky, i když ne nejlepší."
+    : "💛 <b>Ema</b> přestoupila na jinou školu. Nikdy ses nedozvěděla, jak se jí tam daří.");
+  others.push(st.accusedBara ? "💜 <b>Bára</b> se s tebou baví, ale jen málo. Ta rána se hojí pomalu."
+    : st.bara >= 2 ? "💜 <b>Bára</b> je pořád tvoje kamarádka od školky. Teď ještě víc než dřív."
+    : "💜 <b>Bára</b> je fajn. Jen spolu trávíte méně času než dřív.");
+  others.push(st.stinSolved
+    ? (st.forgave ? "🦩 <b>Adéla</b> se všem omluvila. Vyhodila přívěšek s plameňákem a sedá si teď k vám. Je fajn, když se nebojí."
+      : st.focusNikola ? "🦩 <b>Adéla</b> dostala šanci. Nikola musela s rodiči k paní ředitelce a už nikomu neubližuje."
+      : "🦩 <b>Adéla</b> dostala trest a ve třídě s ní nikdo nemluví. Je teď sama… tak, jak to dřív bylo s Emou. Je to opravdu spravedlivé?")
+    : "🦩 <b>Stín</b> se prozradil až později a bez tebe.");
+  others.push(st.tomas ? "💌 <b>Tomáš</b> ti podržel dveře i druhý den. A pak zase. Ve skupině už si z toho nikdo nedělá legraci."
+    : st.tomasNo ? "💌 <b>Tomáš</b> se ti od výletu vyhýbá. Možná to s ním myslel dobře."
+    : "💌 <b>Tomáš</b> se na tebe občas usměje. Uvidíme, co bude dál.");
+  others.push(st.terkaCaught ? "🐴 <b>„Terka“</b> byl dospělý muž. Díky tobě ho chytila policie."
+    : st.blocked ? "🐴 <b>„Terku“</b> jsi včas zablokovala. Nikdy ses s ní nesešla, a to bylo dobře."
+    : "🐴 <b>„Terka“</b> zmizela. Kdo to doopravdy byl, se nikdy nedozvíš.");
+  return { main, others };
+}
+
+const LESSONS = [
+  "Šikana není legrace. I smajlík nebo mlčení je volba.",
+  "Fotka poslaná dál už se nedá vzít zpátky.",
+  "Nikoho neobviňuj bez důkazů.",
+  "Heslo patří jen tobě. Nikomu ho nedávej.",
+  "Na internetu nemusí být nikdo tím, za koho se vydává.",
+  "Špatné tajemství, které tě tíží, se vždycky řekne dospělému.",
+  "S někým z internetu se nikdy nesetkávej sama.",
+];
+
+// =====================================================================
+// ENGINE
+// =====================================================================
+let st;
+function newState() {
+  return { node: "a1", ema: 0, bara: 1, rodice: 0, teacher: 0, terka: 0, clues: {}, inv: 0, invDone: {}, decisions: 0 };
+}
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(st)); } catch (e) {} }
+function loadSave() { try { const s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+function foundEndings() { try { return JSON.parse(localStorage.getItem(ENDINGS_KEY) || "[]"); } catch (e) { return []; } }
+function addEnding(id) { try { const f = foundEndings(); if (!f.includes(id)) { f.push(id); localStorage.setItem(ENDINGS_KEY, JSON.stringify(f)); } } catch (e) {} }
+
+const val = (v) => (typeof v === "function" ? v(st) : v);
+const el = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
+const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/[\p{Extended_Pictographic}‍️]/gu, "").replace(/\s+/g, " ");
+
+function speak(parts) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(strip(parts.join(" ")));
+  u.lang = "cs-CZ"; u.rate = 0.9;
+  const v = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith("cs"));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+function stopSpeak() { if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+
+function topBar() {
+  const t = el(`<div class="top"><span>🕵️‍♀️ Tajemství 4.B</span><span class="btns">
+    <button data-a="notes" title="Zápisník">📓</button><button data-a="restart" title="Znovu">🔄</button></span></div>`);
+  t.querySelector('[data-a="notes"]').onclick = showNotes;
+  t.querySelector('[data-a="restart"]').onclick = () => { if (confirm("Začít příběh znovu od začátku?")) { clearSave(); titleScreen(); } };
+  return t;
+}
+
+function titleScreen() {
+  stopSpeak();
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+  const saved = loadSave();
+  const f = foundEndings();
+  const s = el(`<div class="title-screen">
+    <div style="font-size:90px">🕵️‍♀️🦩</div>
+    <h1>Tajemství 4.B</h1>
+    <p>Do třídy přišla nová holka. Ve třídní skupině se objevil tajemný Stín, který zná všechna tajemství. A ve hře ti začala psát nová kamarádka…</p>
+    <p>Čti pozorně. Stopy jsou schované v textu. Každé rozhodnutí má následky – některé hned, jiné až mnohem později.</p>
+    <p>🔓 Nalezené konce: <b>${f.length} / ${Object.keys(ENDINGS).length}</b></p>
+  </div>`);
+  app.appendChild(s);
+  const box = el(`<div class="choices"></div>`);
+  if (saved && saved.node && NODES[saved.node]) {
+    const c = el(`<button class="choice"><span class="ic">▶️</span><span>Pokračovat v rozehraném příběhu</span></button>`);
+    c.onclick = () => { st = saved; render(); };
+    box.appendChild(c);
+  }
+  const n = el(`<button class="choice"><span class="ic">📖</span><span>${saved ? "Začít znovu od začátku" : "Začít příběh"}</span></button>`);
+  n.onclick = () => { st = newState(); save(); render(); };
+  box.appendChild(n);
+  app.appendChild(box);
+}
+
+function render() {
+  stopSpeak();
+  if (st.node === "end") return renderEnd();
+  const n = NODES[st.node];
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+  app.appendChild(topBar());
+  if (n.chapter) app.appendChild(el(`<div class="chapter">${n.chapter}</div>`));
+  const paras = val(n.text);
+  let body = `<button class="speak" title="Přečíst nahlas">🔊</button>`;
+  paras.forEach((p, i) => {
+    body += p.startsWith("<div") ? p : `<p>${p}</p>`;
+    if (i === 0 && n.pic) body += `<div class="pic">${PICS[n.pic]()}</div>`;
+  });
+  const t = el(`<div class="text">${body}</div>`);
+  app.appendChild(t);
+  const choices = n.choices.filter((c) => !c.if || c.if(st));
+  t.querySelector(".speak").onclick = () => speak([...paras, "Co uděláš?", ...choices.map((c) => c.label)]);
+  const box = el(`<div class="choices"></div>`);
+  for (const c of choices) {
+    const b = el(`<button class="choice"><span class="ic">${c.icon}</span><span>${c.label}</span></button>`);
+    b.onclick = () => choose(c, choices.length > 1);
+    box.appendChild(b);
+  }
+  app.appendChild(box);
+  window.scrollTo(0, 0);
+}
+
+function choose(c, isDecision) {
+  if (c.bad) {
+    popupBad(c.bad);
+    return;
+  }
+  if (isDecision) st.decisions++;
+  st.newClue = null;
+  if (c.do) c.do(st);
+  st.node = typeof c.next === "function" ? c.next(st) : c.next;
+  save();
+  if (st.newClue) clueToast(st.newClue, render);
+  else render();
+}
+
+function popupBad(b) {
+  const o = el(`<div class="overlay"><div class="box bad"><div class="face">${b.face}</div>
+    ${b.text.map((l) => `<p>${l}</p>`).join("")}<p><b>${b.lesson}</b></p>
+    <button class="btn">⏪ Vrátit čas</button></div></div>`);
+  o.querySelector(".btn").onclick = () => { o.remove(); render(); };
+  document.body.appendChild(o);
+}
+
+function clueToast(k, then) {
+  const o = el(`<div class="overlay"><div class="box"><h2>🔍 Nová stopa v zápisníku!</h2>
+    <p>${CLUES[k].text}</p><button class="btn">Dál ▶</button></div></div>`);
+  o.querySelector(".btn").onclick = () => { o.remove(); then(); };
+  document.body.appendChild(o);
+}
+
+function showNotes() {
+  const ks = Object.keys(st.clues || {});
+  const o = el(`<div class="overlay"><div class="box"><h2>📓 Můj zápisník</h2>
+    ${ks.length ? `<ul>${ks.map((k) => `<li>${CLUES[k].text}</li>`).join("")}</ul>` : "<p>Zatím tu nic není. Čti pozorně!</p>"}
+    <button class="btn">Zavřít</button></div></div>`);
+  o.querySelector(".btn").onclick = () => o.remove();
+  document.body.appendChild(o);
+}
+
+function renderEnd() {
+  const id = pickEnding(st);
+  addEnding(id);
+  clearSave();
+  const { main, others } = endingText(id, st);
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+  app.appendChild(topBar());
+  app.querySelector('[data-a="restart"]').style.display = "none";
+  app.appendChild(el(`<div class="end-title">${ENDINGS[id].title}</div>`));
+  const t = el(`<div class="text"><button class="speak">🔊</button><div class="pic">${PICS[ENDINGS[id].pic]()}</div>${main.map((p) => `<p>${p}</p>`).join("")}</div>`);
+  t.querySelector(".speak").onclick = () => speak([ENDINGS[id].title, ...main]);
+  app.appendChild(t);
+  app.appendChild(el(`<div class="section"><h3>Co se stalo s ostatními</h3>${others.map((p) => `<p>${p}</p>`).join("")}</div>`));
+  const all = Object.keys(CLUES);
+  app.appendChild(el(`<div class="section"><h3>🔍 Stopy (${Object.keys(st.clues).length} z ${all.length})</h3>
+    ${all.map((k) => st.clues[k] ? `<p class="found">✔ ${CLUES[k].text}</p>` : `<p class="missed">✖ ??? – tuhle stopu jsi nenašla</p>`).join("")}</div>`));
+  app.appendChild(el(`<div class="section"><h3>💡 Co si z příběhu odnést</h3>${LESSONS.map((l) => `<p>• ${l}</p>`).join("")}</div>`));
+  const f = foundEndings();
+  app.appendChild(el(`<div class="section"><h3>🔓 Konce: ${f.length} z ${Object.keys(ENDINGS).length}</h3>
+    ${Object.entries(ENDINGS).map(([k, e]) => `<p>${f.includes(k) ? e.title : "🔒 ???"}</p>`).join("")}
+    <p>Rozhodnutí v tomhle příběhu: <b>${st.decisions}</b></p></div>`));
+  const again = el(`<button class="choice"><span class="ic">🔄</span><span>Hrát znovu a najít další konec</span></button>`);
+  again.onclick = () => { st = newState(); save(); render(); };
+  app.appendChild(again);
+  window.scrollTo(0, 0);
+}
+
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
+titleScreen();
+</script>
+</body>
+</html>
