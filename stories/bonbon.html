@@ -14,11 +14,11 @@
   #app { max-width:960px; margin:0 auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
   .top { display:flex; justify-content:space-between; align-items:center; color:#fff; font-size:26px; font-weight:700; }
   .top button { font-size:28px; background:none; border:none; color:#fff; cursor:pointer; }
-  .scene { border-radius:20px; overflow:hidden; background:#000; line-height:0; }
-  .scene svg { width:100%; height:auto; display:block; }
+  .pic { width:80%; max-width:560px; margin:14px auto; border-radius:16px; overflow:hidden; line-height:0; }
+  .pic svg { width:100%; height:auto; display:block; }
   .text { background:var(--card); border-radius:20px; padding:16px 76px 16px 22px; position:relative;
-    font-size:clamp(26px,4.4vw,40px); line-height:1.35; }
-  .text p { margin:0; }
+    font-size:clamp(23px,3.8vw,34px); line-height:1.45; }
+  .text p { margin:0 0 10px; }
   .speak { position:absolute; right:12px; top:12px; width:56px; height:56px; border-radius:50%;
     border:none; background:#ffd166; font-size:30px; cursor:pointer; }
   .choices { display:grid; gap:12px; }
@@ -235,16 +235,21 @@ const COLOR_CHOICES = (endId) => [
 
 const NODES = {
   s1: {
-    scene: "street",
-    text: ["Jdeš ze školy domů.", "Je šero a fouká vítr.", "U cesty stojí modré auto.", "Pán v autě na tebe mává."],
+    scene: "street", pic: 1,
+    text: ["Zvoní. Škola skončila a ty jdeš sám domů.",
+      "Venku už je šero. Fouká studený vítr a listí šustí pod nohama. Lampy se pomalu rozsvěcují.",
+      "U cesty stojí modré auto. Motor tiše vrčí. Okénko je stažené.",
+      "Pán v autě se na tebe dívá. Usměje se a mává na tebe."],
     choices: [
       { icon: "🚶", label: "Jdu dál", next: "s2" },
       { icon: "🚙", label: "Jdu k autu", bad: { face: "😱", text: ["Jdeš blíž.", "Pán vystrčí ruku a chytí tě za rukáv!", "Vytrhneš se. Uf!"], lesson: "K cizímu autu nechoď." } },
     ],
   },
   s2: {
-    scene: "candy",
-    text: ["Pán volá:", "„Ahoj! Chceš bonbon?“"],
+    text: ["Auto pomalu jede vedle tebe. Pán se nakloní z okénka.",
+      "„Ahoj! Ty jsi ale šikovný kluk,“ řekne. V ruce drží barevný bonbon. Papírek šustí.",
+      "„Chceš ho? Je jahodový. Mám jich hodně.“",
+      "Bonbon vypadá moc dobře. Ale toho pána neznáš."],
     choices: [
       { icon: "🙅", label: "Ne, děkuji", next: "s3" },
       { icon: "🍬", label: "Vezmu si", branch: "c1" },
@@ -252,16 +257,20 @@ const NODES = {
     ],
   },
   n1: {
-    scene: "name",
-    text: () => [`Řekneš: „Jsem ${PLAYER.name}.“`, "Pán se usměje:", `„${PLAYER.vocative}! Hezké jméno.`, "Tak chceš ten bonbon?“"],
+    text: () => [`Řekneš: „Jsem ${PLAYER.name}.“`,
+      "Pán se usměje ještě víc.",
+      `„${PLAYER.vocative}! To je hezké jméno,“ řekne pomalu. Jako by si ho chtěl zapamatovat.`,
+      `„Tak co, ${PLAYER.vocative}? Chceš ten bonbon?“`],
     choices: [
       { icon: "🙅", label: "Ne, děkuji", next: "s3" },
       { icon: "🍬", label: "Vezmu si", branch: "c1" },
     ],
   },
   c1: {
-    scene: "candybox",
-    text: ["Vezmeš si bonbon.", "Pán se usměje:", "„V autě mám celou krabici.", "Pojď si vybrat!“"],
+    text: ["Vezmeš si bonbon. Papírek je lepkavý.",
+      "Pán se spokojeně usměje. „Vidíš? Jsem hodný pán,“ řekne.",
+      "„V autě mám celou krabici. Jsou tam lízátka i čokoláda. Pojď si vybrat!“",
+      "Zadní dveře auta se pomalu otevřou."],
     choices: [
       { icon: "🗑️", label: "Zahodím ho a jdu pryč", next: "s3", praise: ["Správně!", "Bonbon byl návnada.", "A mohl v něm být jed."] },
       { icon: "😋", label: "Sním ho", branch: "p1" },
@@ -269,117 +278,159 @@ const NODES = {
     ],
   },
   s3: {
-    scene: (st) => (st.saidName ? "doorName" : "door"),
-    text: (st) => ["Pán otevře dveře.", st.saidName ? `„${PLAYER.vocative}, znám tvou maminku.` : "„Znám tvou maminku.", "Poslala mě pro tebe. Svezu tě.“"],
+    scene: (st) => (st.saidName ? "doorName" : "door"), pic: 1,
+    text: (st) => ["Auto zastaví. Pán vystoupí ven. Je velký a má tmavý kabát.",
+      st.saidName ? `„${PLAYER.vocative}, znám tvou maminku,“ řekne.` : "„Znám tvou maminku,“ řekne.",
+      "„Poslala mě pro tebe. Je nemocná a nemůže přijít. Nastup si, svezu tě domů.“",
+      "Maminka ti ale nic takového neříkala. A toho pána jsi nikdy neviděl."],
     choices: [
       { icon: "🏃", label: "Utíkám pryč", next: "s4",
         praise: (st) => (st.saidName ? ["Správně!", "Pán znal tvé jméno, jen protože jsi mu ho řekl.", "Maminku nezná!"] : null) },
       { icon: "🚙", label: "Nastoupím", branch: "k1", flag: "inCar" },
-      { icon: "🤔", label: "Čekám", bad: { face: "😨", text: ["Čekáš.", "Pán vystoupí a jde k tobě…"], lesson: "Nečekej. Hned utíkej!" } },
+      { icon: "🤔", label: "Čekám", bad: { face: "😨", text: ["Čekáš.", "Pán udělá krok k tobě…"], lesson: "Nečekej. Hned utíkej!" } },
     ],
   },
   s4: {
-    scene: "chase",
-    text: ["Pán jde za tebou.", "Kroky jsou rychlé.", "Blíž a blíž…"],
+    text: ["Otočíš se a utíkáš pryč.",
+      "Za sebou slyšíš bouchnutí dveří. Pak kroky. Klap, klap, klap.",
+      "Pán jde za tebou! Kroky jsou čím dál rychlejší.",
+      "Srdce ti buší jako buben. Na druhé straně ulice jde paní s kočárkem."],
     choices: [
       { icon: "📣", label: "Křičím: „Neznám vás!“", next: "s5" },
       { icon: "🤫", label: "Jsem potichu", bad: { face: "😰", text: ["Nikdo nic neslyší.", "Pán je pořád blíž."], lesson: "Křič! Lidé tě uslyší." } },
     ],
   },
   s5: {
-    scene: "bakery",
-    text: ["Lidé se otočí.", "Vidíš pekárnu. Svítí tam světlo.", "Vidíš tmavé keře."],
+    scene: "bakery", pic: 2,
+    text: ["Křičíš z plných plic: „Neznám vás!“",
+      "Paní s kočárkem se otočí. Pán se zarazí.",
+      "Kousek před tebou svítí pekárna. Za oknem je teplé světlo a paní prodavačka.",
+      "Na druhé straně jsou tmavé keře. Vypadají jako dobrá skrýš. Ale je tam úplná tma."],
     choices: [
       { icon: "🥖", label: "Běžím do pekárny", next: "s6", praise: ["Správně!", "Hned jak to šlo, utekl jsi k lidem."] },
       { icon: "🌳", label: "Schovám se do keřů", bad: { face: "😱", text: ["Schováš se. Je tu tma a ticho.", "Slyšíš kroky…"], lesson: "Tady ti nikdo nepomůže. Běž k lidem!" } },
     ],
   },
   s6: {
-    scene: "bakeryIn",
-    text: ["Pán se lekne a odjede.", "Paní prodavačka se ptá:", "„Co se stalo?“"],
+    text: ["Vběhneš do pekárny. Nad dveřmi cinkne zvonek.",
+      "Voní to tu chlebem a koláči. Je tu teplo a světlo.",
+      "Venku bouchnou dveře auta. Modré auto rychle odjede.",
+      "Paní prodavačka vyjde zpoza pultu. „Co se stalo? Jsi celý bledý.“"],
     choices: [
       { icon: "🗣️", label: "Řeknu všechno", next: "s7" },
       { icon: "🙊", label: "Nic neřeknu", bad: { face: "😟", text: ["Paní neví, že potřebuješ pomoc.", "Pán může přijít znovu."], lesson: "Vždy to řekni dospělému." } },
     ],
   },
   s7: {
-    scene: "mom",
-    text: ["Paní zavolá mamince.", "Maminka hned přiběhne.", "Ptá se: „Jaké bylo to auto?“"],
+    scene: "mom", pic: 2,
+    text: ["Paní prodavačka hned zavolá mamince.",
+      "Za chvíli se otevřou dveře. Maminka přiběhne a pevně tě obejme.",
+      "„Dobře, žes utekl k lidem,“ řekne. „Teď to musíme říct policii.“",
+      "„Pamatuješ si, jaké bylo to auto?“"],
     choices: COLOR_CHOICES("endGood"),
   },
 
   // ----- Car branch: got into the car -----
   k1: {
-    scene: "carInside",
-    text: ["Nastoupíš. Cvak!", "Dveře se zamknou.", "Auto se rozjede.", "Pán se už neusmívá."],
+    scene: "carInside", pic: 2,
+    text: ["Nastoupíš do auta. Sedačka je studená.",
+      "Cvak! Dveře se samy zamknou.",
+      "Auto se rozjede. Pán se už neusmívá. Nemluví. Jede rychle a nejede k vašemu domu.",
+      "Za oknem mizí známé domy. Máš hrozný strach."],
     choices: [
-      { icon: "📣", label: "Křičím a bouchám na okno", next: "k2" },
+      { icon: "📣", label: "Křičím a bouchám do okna", next: "k2" },
       { icon: "😶", label: "Sedím potichu", bad: { face: "😨", text: ["Pán pustí nahlas rádio.", "Nikdo tě neslyší."], lesson: "Nebuď potichu! Dělej hluk." } },
     ],
   },
   k2: {
-    scene: "gas",
-    text: ["Auto zastaví u benzínky.", "Pán vystoupí a jde zaplatit.", "Dveře nejsou zamčené!"],
+    scene: "gas", pic: 2,
+    text: ["Křičíš a boucháš do okna. Pán se mračí.",
+      "Po chvíli auto zastaví u benzínky. Svítí tam lampy a chodí tam lidé.",
+      "Pán vystoupí a jde k obchodu zaplatit.",
+      "Zkusíš kliku. Dveře nejsou zamčené!"],
     choices: [
       { icon: "🏃", label: "Hned utíkám pryč", next: "k3", praise: ["Výborně!", "Využil jsi první šanci."] },
       { icon: "🪑", label: "Počkám v autě", bad: { face: "😱", text: ["Pán se vrací…", "Cvak! Zase zamčeno."], lesson: "Nečekej! Teď byla tvoje šance." } },
-      { icon: "✊", label: "Jen bouchám na okno", warn: true, bad: { face: "🤔", text: ["Dobře, ale…", "dveře byly otevřené!"], lesson: "Když můžeš utéct, uteč!" } },
+      { icon: "✊", label: "Jen bouchám do okna", warn: true, bad: { face: "🤔", text: ["Dobře, ale…", "dveře byly otevřené!"], lesson: "Když můžeš utéct, uteč!" } },
     ],
   },
   k3: {
-    scene: "shopIn",
-    text: ["Běžíš do obchodu.", "Kam teď?"],
+    text: ["Vyskočíš z auta a běžíš, co ti nohy stačí.",
+      "Pán stojí ve frontě u druhé pokladny. Ještě tě neviděl.",
+      "U první pokladny sedí paní v červeném. Vzadu jsou dveře na záchod.",
+      "Kam půjdeš?"],
     choices: [
       { icon: "👩‍💼", label: "K paní u pokladny: „Pomoc! Neznám ho!“", next: "k4", praise: ["Správně!", "Hned jak to šlo, řekl jsi to dospělému."] },
       { icon: "🚻", label: "Schovám se na záchod", bad: { face: "😰", text: ["Na záchodě nikdo neví,", "že potřebuješ pomoc."], lesson: "Běž k lidem a řekni to!" } },
     ],
   },
   k4: {
-    scene: "police",
-    text: ["Paní tě schová za pult.", "Volá policii.", "Přijede policista a ptá se:", "„Jaké bylo to auto?“"],
+    text: ["Paní tě hned schová za pult. „Neboj, tady jsi v bezpečí.“",
+      "Pán se lekne a uteče ven. Paní zvedne telefon a volá policii.",
+      "Za chvíli venku blikají modrá světla. Policista si k tobě dřepne.",
+      "„Jsi moc statečný. Pamatuješ si, jaké bylo to auto?“"],
     choices: COLOR_CHOICES("endRescued"),
   },
 
   // ----- Poison branch: ate the candy -----
   p1: {
-    scene: "dizzy",
-    text: ["Sníš bonbon.", "Je divně hořký.", "Točí se ti hlava.", "Pán otevírá dveře auta…"],
+    scene: "dizzy", pic: 2,
+    text: ["Rozbalíš bonbon a dáš si ho do pusy.",
+      "Fuj! Je divně hořký. Vůbec není jahodový.",
+      "Najednou se ti točí hlava. Chodník se houpe jako loďka.",
+      "Pán vystoupí z auta. Jde k tobě a už se neusmívá…"],
     choices: [
       { icon: "🏃", label: "Utíkám do pekárny k lidem", next: "p2", praise: ["Správně!", "I když je ti zle, běž k lidem."] },
       { icon: "🪑", label: "Sednu si na zem", bad: { face: "😱", text: ["Pán jde k tobě!"], lesson: "Hned utíkej k lidem!" } },
     ],
   },
   p2: {
-    scene: "sick",
-    text: ["Doběhneš do pekárny.", "Je ti moc špatně.", "Zvracíš."],
+    text: ["Utíkáš, jak nejrychleji to jde. Nohy máš jako z gumy.",
+      "Vrazíš do pekárny. Nad dveřmi cinkne zvonek.",
+      "Je ti moc špatně. Bolí tě bříško. A pak zvracíš přímo na podlahu.",
+      "Paní prodavačka k tobě přiběhne. „Co se ti stalo?“"],
     choices: [
       { icon: "🗣️", label: "Řeknu: „Pán mi dal bonbon!“", next: "p3" },
-      { icon: "🙊", label: "Nic neřeknu, stydím se", bad: { face: "😟", text: ["Paní neví, co ti je."], lesson: "Vždy řekni, co jsi snědl!" } },
+      { icon: "🙊", label: "Nic neřeknu, stydím se", bad: { face: "😟", text: ["Paní neví, co ti je.", "Nemůže ti pomoct."], lesson: "Vždy řekni, co jsi snědl!" } },
     ],
   },
   p3: {
-    scene: "hospital",
-    text: ["Paní volá sanitku.", "V nemocnici ti paní doktorka pomůže.", "Musíš tam zůstat do zítřka."],
+    scene: "hospital", pic: 2,
+    text: ["Paní hned volá sanitku. Za chvíli slyšíš sirénu. Tú-tá, tú-tá.",
+      "Sanitka tě veze do nemocnice. Je tam bílá postel a divně to tam voní.",
+      "Paní doktorka ti dá lék. „Dobře, žes řekl, co jsi snědl. Teď víme, jak ti pomoct.“",
+      "Musíš tu zůstat až do zítřka. Sám, bez svého pokoje."],
     choices: [{ icon: "▶️", label: "Dál", next: "p4" }],
   },
   p4: {
-    scene: "hospitalPolice",
-    text: ["Přijde maminka a policista.", "Policista se ptá:", "„Jaké bylo to auto?“"],
+    text: ["Ráno přijde maminka. Má uplakané oči a pevně tě obejme.",
+      "S ní přijde i policista. Má modrou čepici a vážný obličej.",
+      "„Musíme toho pána najít,“ řekne. „Aby nedal bonbon jiným dětem.“",
+      "„Pamatuješ si, jaké bylo to auto?“"],
     choices: COLOR_CHOICES("endHospital"),
   },
 
   // ----- Endings -----
   endGood: {
-    scene: "endGood", end: true,
-    text: ["Maminka tě obejme.", "„Jsi chytrý a statečný!“"],
+    scene: "endGood", pic: 2, end: true,
+    text: ["Doma je teplo. Maminka ti udělá kakao.",
+      "„Jsem na tebe pyšná,“ řekne a pohladí tě. „Nevzal sis bonbon, nenastoupil jsi a utekl jsi k lidem.“",
+      "Policie modré auto našla. Ten pán už žádné dítě nepozve.",
+      "Jsi chytrý a statečný!"],
   },
   endRescued: {
-    scene: "endRescued", end: true,
-    text: ["Jsi v bezpečí. Uf!", "Maminka tě pevně obejme.", "Byl jsi rychlý a statečný.", "Ale mohlo to dopadnout zle.", "Do cizího auta nikdy nenastupuj!"],
+    scene: "endRescued", pic: 2, end: true,
+    text: ["Maminka pro tebe přijede. Pevně tě obejme a dlouho nepustí.",
+      "Jsi v bezpečí. Byl jsi rychlý a statečný. Využil jsi první šanci a utekl jsi.",
+      "Ale mohlo to dopadnout moc zle.",
+      "Do cizího auta nikdy nenastupuj!"],
   },
   endHospital: {
-    scene: "endHospital", end: true,
-    text: ["Uzdravíš se.", "Ale bolelo to a bylo to zlé.", "Maminka tě drží za ruku.", "Od cizích nikdy nic neber!"],
+    scene: "endHospital", pic: 2, end: true,
+    text: ["Druhý den jdeš z nemocnice domů. Bříško už nebolí.",
+      "Ale bylo to zlé. Bolelo to, měl jsi strach a spal jsi daleko od domova.",
+      "Maminka tě drží za ruku. „Ten bonbon ti mohl hodně ublížit.“",
+      "Od cizích nikdy nic neber!"],
   },
 };
 
@@ -419,8 +470,13 @@ function render() {
   app.innerHTML = "";
   app.appendChild(el(`<div class="top"><span>🍬 Bonbon z modrého auta</span><button title="Znovu od začátku">🔄</button></div>`));
   app.querySelector(".top button").onclick = () => { if (confirm("Začít znovu?")) reset(); };
-  app.appendChild(el(`<div class="scene">${SCENES[val(n.scene)]()}</div>`));
-  const t = el(`<div class="text">${lines.map((l) => `<p>${l}</p>`).join("")}<button class="speak">🔊</button></div>`);
+  // Text-first page: an illustration only on some scenes, placed after paragraph `pic`.
+  let body = "";
+  lines.forEach((l, i) => {
+    body += `<p>${l}</p>`;
+    if (n.pic && i + 1 === n.pic) body += `<div class="pic">${SCENES[val(n.scene)]()}</div>`;
+  });
+  const t = el(`<div class="text">${body}<button class="speak">🔊</button></div>`);
   app.appendChild(t);
 
   if (n.end) {
